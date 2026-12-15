@@ -2,3 +2,6 @@ node_modules/
 .env
 logs/
 *.log
+
+# Markdown docs are kept local only (not pushed). All live under docs/.
+*.md
