@@ -1,0 +1,103 @@
+# CI + auto-deploy.
+#   Pull request → main : lint, format check, tests.
+#   Push to main         : the same checks, then deploy to the VPS over SSH (only if every check passed).
+#   Actions tab → "Run workflow" re-runs checks + deploy by hand.
+#
+# Required repo secrets (Settings → Secrets and variables → Actions):
+#   VPS_HOST     server IP or hostname
+#   VPS_USER     artcrew            (the user that owns /home/artcrew/api and the pm2 process)
+#   VPS_SSH_KEY  private key whose public half is in /home/artcrew/.ssh/authorized_keys
+#   VPS_PORT     optional, defaults to 22
+name: CI & Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deploys at once; a newer push waits for the running one instead of cancelling it mid-migration.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'deploy-production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Lint & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: artcrew
+          POSTGRES_PASSWORD: artcrew_ci
+          POSTGRES_DB: artcrew_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U artcrew -d artcrew_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgres://artcrew:artcrew_ci@localhost:5432/artcrew_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+
+  deploy:
+    name: Deploy to VPS
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://api.tangoproduction.in/health
+
+    steps:
+      - name: Pull, install, migrate, reload
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 10m
+          script: |
+            set -euo pipefail
+            cd /home/artcrew/api
+
+            echo "▶ Updating code to ${{ github.sha }}"
+            git fetch --quiet origin main
+            # Fast-forward only, to exactly the commit that passed CI. Fails loudly if someone edited files on the server.
+            git merge --ff-only ${{ github.sha }}
+
+            echo "▶ Installing dependencies"
+            npm ci --omit=dev --no-audit --no-fund
+
+            echo "▶ Running migrations"
+            npm run migrate
+
+            echo "▶ Reloading app"
+            pm2 reload artcrew-api --update-env
+            pm2 save
+
+            echo "▶ Health check"
+            curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:5000/health
+            echo
+            echo "✅ Deployed $(git rev-parse --short HEAD)"
