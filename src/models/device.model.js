@@ -24,4 +24,8 @@ const deleteByToken = (userId, fcmToken, db = pool) =>
 const deleteAllForUser = (userId, db = pool) =>
   db.query('DELETE FROM devices WHERE user_id = $1', [userId]);
 
-module.exports = { upsert, deleteBySession, deleteByToken, deleteAllForUser };
+// Push tokens of every device except the one tied to `keepSessionId`.
+const deleteOthersForUser = (userId, keepSessionId, db = pool) =>
+  db.query('DELETE FROM devices WHERE user_id = $1 AND session_id IS DISTINCT FROM $2', [userId, keepSessionId]);
+
+module.exports = { upsert, deleteBySession, deleteByToken, deleteAllForUser, deleteOthersForUser };

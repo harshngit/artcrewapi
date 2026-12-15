@@ -10,12 +10,13 @@ const create = async ({ identifier, channel, purpose = 'login', otpHash, expires
 };
 
 // Rate-limit inputs: newest request time + how many were sent in the last hour.
-const recentStats = async (identifier) => {
+// Counted per purpose, so login-OTP and password-reset cooldowns don't block each other.
+const recentStats = async (identifier, purpose = 'login') => {
   const { rows } = await pool.query(
     `SELECT MAX(created_at) AS last_sent_at,
             COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS sent_last_hour
-     FROM otp_requests WHERE identifier = $1 AND created_at > NOW() - INTERVAL '1 hour'`,
-    [identifier]
+     FROM otp_requests WHERE identifier = $1 AND purpose = $2 AND created_at > NOW() - INTERVAL '1 hour'`,
+    [identifier, purpose]
   );
   return rows[0];
 };
@@ -33,8 +34,8 @@ const findLatestActive = async (identifier, purpose = 'login') => {
   return otp;
 };
 
-const incrementAttempts = async (id) => {
-  const { rows } = await pool.query(
+const incrementAttempts = async (id, db = pool) => {
+  const { rows } = await db.query(
     'UPDATE otp_requests SET attempts = attempts + 1 WHERE id = $1 RETURNING attempts',
     [id]
   );
@@ -42,8 +43,8 @@ const incrementAttempts = async (id) => {
 };
 
 // Conditional update so two concurrent verifies can't both consume the same OTP.
-const consume = async (id) => {
-  const { rowCount } = await pool.query(
+const consume = async (id, db = pool) => {
+  const { rowCount } = await db.query(
     'UPDATE otp_requests SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL',
     [id]
   );

@@ -1,7 +1,13 @@
 const router = require('express').Router();
 
-router.use('/auth', require('./auth.routes'));
-router.use('/me', require('./me.routes'));
-router.use('/admin/users', require('./adminUser.routes'));
+// Every module router and the path it is mounted at under /api/v1.
+// The Swagger route-coverage test reads this list, so register new modules HERE (not with a bare router.use).
+const mounts = [
+  ['/auth', require('./auth.routes')],
+  ['/me', require('./me.routes')],
+  ['/admin/users', require('./adminUser.routes')],
+];
 
-module.exports = router;
+for (const [path, moduleRouter] of mounts) router.use(path, moduleRouter);
+
+module.exports = { router, mounts };

@@ -1,18 +1,11 @@
 const { body, param } = require('express-validator');
 const { normalizeEmail, normalizePhone } = require('../utils/identifier');
-const { PLATFORMS, LANGUAGES } = require('./auth.validation');
+const { PLATFORMS, LANGUAGES, passwordRule, confirmRule } = require('./auth.validation');
 
 const ROLES = ['customer', 'vendor_owner', 'vendor_member', 'admin', 'support', 'finance'];
 const STAFF_ROLES = ['admin', 'support', 'finance'];
 
 const idParam = (name = 'id') => param(name).isUUID().withMessage(`${name} must be a UUID`);
-
-const password = (field) =>
-  body(field)
-    .isString()
-    .isLength({ min: 8, max: 72 }).withMessage('Password must be 8–72 characters')
-    .matches(/[A-Za-z]/).withMessage('Password must contain a letter')
-    .matches(/\d/).withMessage('Password must contain a number');
 
 const nullableUrl = (field) =>
   body(field).optional({ values: 'null' }).isURL().withMessage(`${field} must be a URL`);
@@ -30,7 +23,8 @@ const updateMe = [
 
 const changePassword = [
   body('current_password').isString().notEmpty().withMessage('current_password is required'),
-  password('new_password'),
+  passwordRule('new_password'),
+  confirmRule('confirm_password', 'new_password'),
 ];
 
 const deleteMe = [body('reason').optional().isString().isLength({ max: 500 })];

@@ -7,20 +7,20 @@ const SessionModel = require('../models/session.model');
 const authenticate = async (req, res, next) => {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
-    return errorResponse(res, 401, 'Access token required');
+    return errorResponse(res, 401, 'Access token required', null, 'UNAUTHORIZED');
   }
 
   let decoded;
   try {
     decoded = verifyAccessToken(header.slice(7));
   } catch (err) {
-    if (err.name === 'TokenExpiredError') return errorResponse(res, 401, 'Access token expired');
-    return errorResponse(res, 401, 'Invalid access token');
+    if (err.name === 'TokenExpiredError') return errorResponse(res, 401, 'Access token expired', null, 'TOKEN_EXPIRED');
+    return errorResponse(res, 401, 'Invalid access token', null, 'UNAUTHORIZED');
   }
 
   const session = await SessionModel.findActiveWithUser(decoded.sid, decoded.sub);
-  if (!session) return errorResponse(res, 401, 'Session expired — please log in again');
-  if (session.status === 'blocked') return errorResponse(res, 403, 'Your account has been blocked');
+  if (!session) return errorResponse(res, 401, 'Session expired — please log in again', null, 'SESSION_EXPIRED');
+  if (session.status === 'blocked') return errorResponse(res, 403, 'Your account has been blocked', null, 'ACCOUNT_BLOCKED');
 
   // role comes from the DB, not the token, so a role change applies without re-login.
   req.user = { id: session.id, role: session.role, sessionId: session.session_id, app: session.app };

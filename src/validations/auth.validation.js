@@ -1,4 +1,5 @@
 const { body } = require('express-validator');
+const isEmail = require('validator/lib/isEmail');
 const { normalizePhone, normalizeEmail } = require('../utils/identifier');
 
 const PLATFORMS = ['android', 'ios', 'web'];
@@ -63,4 +64,98 @@ const adminLogin = [
   ...deviceFields,
 ];
 
-module.exports = { sendOtp, verifyOtp, social, refresh, logout, adminLogin, PLATFORMS, LANGUAGES };
+// ─────────────────────────── M1 password auth ───────────────────────────
+
+const PARTNER_TYPES = ['studio', 'freelancer', 'creator'];
+
+// 8–64 chars, at least one letter and one number. Shared by register / reset / change password.
+const passwordRule = (field) =>
+  body(field)
+    .isString()
+    .withMessage('Password is required')
+    .bail()
+    .isLength({ min: 8, max: 64 })
+    .withMessage('Password must be 8–64 characters')
+    .matches(/[A-Za-z]/)
+    .withMessage('Password must contain a letter')
+    .matches(/\d/)
+    .withMessage('Password must contain a number');
+
+const confirmRule = (field, of) =>
+  body(field)
+    .custom((v, { req }) => v === req.body[of])
+    .withMessage('Passwords do not match');
+
+// `identifier` = email or phone. Normalised in place; sets req.body.identifier_type to 'email' | 'phone'.
+const identifierRule = body('identifier')
+  .isString()
+  .withMessage('Enter your email or phone number')
+  .bail()
+  .trim()
+  .notEmpty()
+  .withMessage('Enter your email or phone number')
+  .bail()
+  .custom((v, { req }) => {
+    if (v.includes('@') ? !isEmail(v) : !normalizePhone(v)) throw new Error('Enter a valid email or phone number');
+    req.body.identifier_type = v.includes('@') ? 'email' : 'phone';
+    return true;
+  })
+  // A sanitizer (not the custom validator) must rewrite the value: express-validator writes the chain's value back.
+  .customSanitizer((v) => (v.includes('@') ? normalizeEmail(v) : normalizePhone(v)));
+
+const register = [
+  body('name').isString().withMessage('Name is required').bail().trim().isLength({ min: 2, max: 80 }).withMessage('Name must be 2–80 characters'),
+  body('email').isString().withMessage('Email is required').bail().trim().isEmail().withMessage('Invalid email address').customSanitizer(normalizeEmail),
+  body('phone')
+    .exists({ values: 'falsy' })
+    .withMessage('Phone number is required')
+    .bail()
+    .custom((v) => !!normalizePhone(v))
+    .withMessage('Invalid phone number')
+    .customSanitizer(normalizePhone),
+  passwordRule('password'),
+  confirmRule('confirm_password', 'password'),
+  body('role').isIn(['customer', 'partner']).withMessage("role must be 'customer' or 'partner'"),
+  body('partner_type')
+    .if(body('role').equals('partner'))
+    .exists({ values: 'falsy' })
+    .withMessage('partner_type is required for partners')
+    .bail()
+    .isIn(PARTNER_TYPES)
+    .withMessage(`partner_type must be one of ${PARTNER_TYPES.join(', ')}`),
+  ...deviceFields,
+];
+
+const login = [
+  identifierRule,
+  body('password').isString().notEmpty().withMessage('Password is required'),
+  body('app').isIn(['customer', 'partner']).withMessage("app must be 'customer' or 'partner'"),
+  ...deviceFields,
+];
+
+const forgotPassword = [identifierRule];
+
+const resetPassword = [
+  identifierRule,
+  body('code').isString().trim().matches(/^\d{6}$/).withMessage('Code must be 6 digits'),
+  passwordRule('new_password'),
+  confirmRule('confirm_password', 'new_password'),
+];
+
+module.exports = {
+  sendOtp,
+  verifyOtp,
+  social,
+  refresh,
+  logout,
+  adminLogin,
+  register,
+  login,
+  forgotPassword,
+  resetPassword,
+  passwordRule,
+  confirmRule,
+  PLATFORMS,
+  LANGUAGES,
+  PARTNER_TYPES,
+};

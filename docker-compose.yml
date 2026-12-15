@@ -1,0 +1,25 @@
+# Local PostgreSQL 16 for development and tests.
+# One server, two databases: ${DB_NAME} (app) and ${DB_NAME}_test (Jest), created by docker/postgres/init.
+# Host port comes from DB_PORT (5442 by default so it does not clash with a local Postgres on 5432).
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: artcrew-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-artcrew}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-artcrew_dev_password}
+      POSTGRES_DB: ${DB_NAME:-artcrew}
+    ports:
+      - '${DB_PORT:-5442}:5432'
+    volumes:
+      - artcrew_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  artcrew_pgdata:

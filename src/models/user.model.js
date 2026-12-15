@@ -43,6 +43,16 @@ const findStaffByEmailWithPassword = async (email) => {
   return rows[0] || null;
 };
 
+// App password login (any role): live account + its hash, looked up by phone or email.
+const findWithPasswordBy = async (column, value) => {
+  if (!['phone', 'email'].includes(column)) throw new Error(`bad column ${column}`);
+  const { rows } = await pool.query(
+    `SELECT ${PUBLIC_COLUMNS}, u.password_hash ${FROM} WHERE u.${column} = $1 AND u.deleted_at IS NULL`,
+    [value]
+  );
+  return rows[0] || null;
+};
+
 const getPasswordHash = async (id) => {
   const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [id]);
   return rows[0]?.password_hash || null;
@@ -116,6 +126,7 @@ module.exports = {
   findById,
   findBy,
   findStaffByEmailWithPassword,
+  findWithPasswordBy,
   getPasswordHash,
   create,
   update,

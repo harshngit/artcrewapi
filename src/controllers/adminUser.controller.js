@@ -1,4 +1,5 @@
 const bcrypt = require('bcryptjs');
+const env = require('../config/env');
 const { withTransaction } = require('../config/db');
 const UserModel = require('../models/user.model');
 const SessionModel = require('../models/session.model');
@@ -61,7 +62,7 @@ const createUser = async (req, res) => {
         name,
         phone: phone || undefined,
         email: email || undefined,
-        password_hash: password ? await bcrypt.hash(password, 12) : undefined,
+        password_hash: password ? await bcrypt.hash(password, env.bcryptRounds) : undefined,
         language,
         city_id: cityId || undefined,
         auth_provider: password ? 'password' : phone ? 'phone' : 'email',
@@ -88,7 +89,7 @@ const updateUser = async (req, res) => {
   for (const key of ['name', 'phone', 'email', 'role', 'status', 'profile_image', 'language', 'city_id']) {
     if (rest[key] !== undefined) fields[key] = rest[key];
   }
-  if (password) fields.password_hash = await bcrypt.hash(password, 12);
+  if (password) fields.password_hash = await bcrypt.hash(password, env.bcryptRounds);
   if (!Object.keys(fields).length) throw new AppError(400, 'Nothing to update');
 
   if (target.id === req.user.id && (fields.role || fields.status)) {

@@ -1,5 +1,7 @@
 const bcrypt = require('bcryptjs');
+const env = require('../config/env');
 const AuthService = require('../services/auth.service');
+const PasswordService = require('../services/password.service');
 const UserModel = require('../models/user.model');
 const AppError = require('../utils/AppError');
 const { successResponse } = require('../utils/response');
@@ -85,4 +87,40 @@ const logout = async (req, res) => {
   return successResponse(res, 200, req.body.all_devices ? 'Logged out from all devices' : 'Logged out');
 };
 
-module.exports = { sendOtp, verifyOtp, social, adminLogin, refresh, logout };
+// ─────────────────────────── M1 password auth ───────────────────────────
+
+// POST /auth/register
+const register = async (req, res) => {
+  const { name, email, phone, password, role, partner_type: partnerType } = req.body;
+  const result = await PasswordService.register({ name, email, phone, password, role, partnerType, device: deviceFromRequest(req) });
+  return successResponse(res, 201, 'Account created', result);
+};
+
+// POST /auth/login
+const login = async (req, res) => {
+  const { identifier, identifier_type: identifierType, password, app } = req.body;
+  const result = await PasswordService.login({ identifierType, identifier, password, app, device: deviceFromRequest(req) });
+  return successResponse(res, 200, 'Logged in', result);
+};
+
+const FORGOT_MESSAGE = 'If an account exists for this email or phone, a reset code has been sent.';
+
+// POST /auth/password/forgot — always 200 with the same message.
+const forgotPassword = async (req, res) => {
+  const { identifier, identifier_type: identifierType } = req.body;
+  const data = await PasswordService.forgotPassword({ identifierType, identifier, ip: req.ip });
+  return successResponse(res, 200, FORGOT_MESSAGE, {
+    expires_in: env.reset.expiryMinutes * 60,
+    resend_after: env.reset.resendSeconds,
+    ...data,
+  });
+};
+
+// POST /auth/password/reset
+const resetPassword = async (req, res) => {
+  const { identifier, identifier_type: identifierType, code, new_password: newPassword } = req.body;
+  await PasswordService.resetPassword({ identifierType, identifier, code, newPassword, ip: req.ip });
+  return successResponse(res, 200, 'Password reset. Please sign in.');
+};
+
+module.exports = { sendOtp, verifyOtp, social, adminLogin, refresh, logout, register, login, forgotPassword, resetPassword };

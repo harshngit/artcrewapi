@@ -47,4 +47,31 @@ const sendOtpEmail = async (email, otp) => {
   });
 };
 
-module.exports = { sendOtpSms, sendOtpEmail };
+const consoleLog = (line) => {
+  if (!env.isTest) console.log(line);
+};
+
+// Password reset code. SMS goes through the same MSG91 OTP template (DLT-registered text).
+const sendResetCodeSms = async (phone, code) => {
+  if (!env.msg91.authKey || !env.msg91.otpTemplateId) {
+    consoleLog(`[sms:console] Password reset code for ${phone}: ${code}`);
+    return;
+  }
+  await sendOtpSms(phone, code);
+};
+
+const sendResetCodeEmail = async (email, code) => {
+  const tx = getTransporter();
+  if (!tx) {
+    consoleLog(`[email:console] Password reset code for ${email}: ${code}`);
+    return;
+  }
+  await tx.sendMail({
+    from: env.smtp.from,
+    to: email,
+    subject: `Your Art Crew password reset code is ${code}`,
+    text: `Use ${code} to reset your Art Crew password. It expires in ${env.reset.expiryMinutes} minutes. If you did not ask for this, ignore this email.`,
+  });
+};
+
+module.exports = { sendOtpSms, sendOtpEmail, sendResetCodeSms, sendResetCodeEmail };

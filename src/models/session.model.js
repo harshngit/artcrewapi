@@ -48,6 +48,10 @@ const revoke = (sessionId, db = pool) =>
 const revokeAllForUser = (userId, db = pool) =>
   db.query('UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
 
+// "Log out other devices": every live session of the user except `keepSessionId`.
+const revokeOthersForUser = (userId, keepSessionId, db = pool) =>
+  db.query('UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL', [userId, keepSessionId]);
+
 const listActiveForUser = async (userId) => {
   const { rows } = await pool.query(
     `SELECT id, app, platform, device_name, user_agent, ip_address, last_used_at, created_at
@@ -66,5 +70,6 @@ module.exports = {
   rotate,
   revoke,
   revokeAllForUser,
+  revokeOthersForUser,
   listActiveForUser,
 };

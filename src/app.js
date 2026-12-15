@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -5,7 +6,7 @@ const morgan = require('morgan');
 const swaggerUi = require('swagger-ui-express');
 
 const env = require('./config/env');
-const routes = require('./routes');
+const { router: routes } = require('./routes');
 const { apiLimiter } = require('./middleware/rateLimit.middleware');
 const { notFound, errorHandler } = require('./middleware/errorHandler.middleware');
 
@@ -15,13 +16,36 @@ const app = express();
 app.set('trust proxy', 1);
 
 // ─── Swagger UI ── mounted before helmet, whose default CSP blocks Swagger UI's assets.
-if (env.swaggerEnabled) {
+const safeEqual = (a, b) => {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+
+// HTTP basic auth for the docs in production (env.js refuses to start without the credentials).
+const docsAuth = (req, res, next) => {
+  if (!env.isProd) return next();
+  const [scheme, encoded] = (req.headers.authorization || '').split(' ');
+  if (scheme === 'Basic' && encoded) {
+    const decoded = Buffer.from(encoded, 'base64').toString();
+    const sep = decoded.indexOf(':');
+    if (sep > -1 && safeEqual(decoded.slice(0, sep), env.swagger.user) && safeEqual(decoded.slice(sep + 1), env.swagger.password)) {
+      return next();
+    }
+  }
+  res.set('WWW-Authenticate', 'Basic realm="Art Crew API docs"');
+  return res.status(401).send('Authentication required');
+};
+
+if (env.swagger.enabled) {
   const swaggerSpec = require('./config/swagger');
+  app.get('/api-docs.json', docsAuth, (req, res) => res.json(swaggerSpec));
   app.use(
     '/api-docs',
+    docsAuth,
     swaggerUi.serve,
     swaggerUi.setup(swaggerSpec, {
-      customSiteTitle: 'ArtCrew API Docs',
+      customSiteTitle: 'Art Crew API Docs',
       customCss: `
         .swagger-ui .topbar { background-color: #111827; }
         .swagger-ui .topbar .download-url-wrapper { display: none; }
@@ -38,19 +62,19 @@ if (env.swaggerEnabled) {
       },
     })
   );
-  app.get('/api-docs.json', (req, res) => res.json(swaggerSpec));
   app.get('/api/docs', (req, res) => res.redirect(301, '/api-docs'));
 }
 
 app.use(helmet());
 app.use(
   cors({
-    origin: env.corsOrigins.length ? env.corsOrigins : true,
+    // Dev: allow any origin. Production with no CORS_ORIGINS: deny all cross-origin requests (never '*').
+    origin: env.corsOrigins.length ? env.corsOrigins : !env.isProd,
     credentials: true,
   })
 );
 app.use(express.json({ limit: '1mb' }));
-app.use(morgan(env.isProd ? 'combined' : 'dev'));
+if (!env.isTest) app.use(morgan(env.isProd ? 'combined' : 'dev'));
 
 app.get('/health', (req, res) => res.json({ success: true, message: 'OK', time: new Date().toISOString() }));
 

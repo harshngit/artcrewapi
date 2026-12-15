@@ -1,0 +1,3554 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Art Crew API",
+    "version": "0.1.0",
+    "contact": {
+      "name": "Art Crew Dev Team",
+      "email": "dev@artcrew.in"
+    },
+    "description": "\nMarketplace API for Art Crew (Ludhiana): clients book studios, freelancers and content creators.\n\nEvery endpoint is under **`/api/v1`** and returns one JSON shape:\n\n```json\n{ \"success\": true,  \"message\": \"...\", \"data\": { }, \"meta\": { } }\n{ \"success\": false, \"message\": \"...\", \"code\": \"EMAIL_TAKEN\", \"errors\": [{ \"field\": \"...\", \"message\": \"...\" }] }\n```\n\n### Try it\n1. **POST /auth/register** (or **POST /auth/login**) and copy `data.tokens.access_token`.\n2. Click **Authorize** (top right), paste the token, then call any 🔒 endpoint. It stays saved across reloads.\n3. Staff: **POST /auth/admin/login** with the seeded admin.\n\n### Tokens\n- `access_token` lives ~15 min. On **401** call **POST /auth/refresh** once with the `refresh_token`; if that fails, log out.\n- Every refresh returns a **new** refresh token: always store the latest one.\n\n### Roles (`x-roles` on each operation)\n`customer` (client app), `vendor_owner` (partner app), `vendor_member`, `admin`, `support`, `finance` (admin panel). `public` = no token.\n\nRaw spec: [/api-docs.json](/api-docs.json) · committed copy: `docs/api/openapi.json`.\n"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000/api/v1"
+    },
+    {
+      "url": "https://api.artcrew.in/api/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Auth",
+      "description": "Register, login, password reset, tokens (app users)"
+    },
+    {
+      "name": "Me",
+      "description": "Signed-in user: profile, password, sessions, addresses, preferences, push devices"
+    },
+    {
+      "name": "Admin · Auth",
+      "description": "Staff (admin / support / finance) login"
+    },
+    {
+      "name": "Admin · Users",
+      "description": "User management (admin; support is read-only)"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Paste `data.tokens.access_token` from POST /auth/login (no \"Bearer \" prefix)."
+      }
+    },
+    "schemas": {
+      "SuccessEnvelope": {
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Done"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "code"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "message": {
+            "type": "string",
+            "example": "Something went wrong",
+            "description": "Human-readable; show it to the user"
+          },
+          "code": {
+            "type": "string",
+            "example": "BAD_REQUEST",
+            "description": "Machine-readable; branch on this"
+          },
+          "retry_after": {
+            "type": "integer",
+            "description": "Seconds to wait (rate limits / cooldowns only)"
+          },
+          "attempts_left": {
+            "type": "integer",
+            "description": "Remaining code attempts (OTP only)"
+          }
+        }
+      },
+      "ValidationErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "code",
+          "errors"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "message": {
+            "type": "string",
+            "example": "Validation failed"
+          },
+          "code": {
+            "type": "string",
+            "example": "VALIDATION_ERROR"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "example": "email"
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Invalid email address"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "example": 1
+          },
+          "limit": {
+            "type": "integer",
+            "example": 20
+          },
+          "total": {
+            "type": "integer",
+            "example": 57
+          },
+          "total_pages": {
+            "type": "integer",
+            "example": 3
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "description": "The signed-in app user (customer or partner owner). Never contains password data.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Harpreet Kaur"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "harpreet@example.com"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "+919876543210",
+            "description": "E.164"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "vendor_owner",
+              "vendor_member",
+              "admin",
+              "support",
+              "finance"
+            ],
+            "example": "customer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "blocked",
+              "deleted"
+            ],
+            "example": "active"
+          },
+          "profile_image": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi",
+              "pa"
+            ],
+            "example": "en"
+          },
+          "city_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "city_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Ludhiana"
+          },
+          "is_email_verified": {
+            "type": "boolean",
+            "example": false
+          },
+          "is_phone_verified": {
+            "type": "boolean",
+            "example": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z"
+          }
+        }
+      },
+      "AdminUser": {
+        "description": "Full user record as seen by staff.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "auth_provider": {
+                "type": "string",
+                "enum": [
+                  "phone",
+                  "email",
+                  "google",
+                  "apple",
+                  "password"
+                ],
+                "example": "password"
+              },
+              "has_password": {
+                "type": "boolean",
+                "example": true
+              },
+              "google_linked": {
+                "type": "boolean",
+                "example": false
+              },
+              "apple_linked": {
+                "type": "boolean",
+                "example": false
+              },
+              "last_login_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-15T10:30:00.000Z",
+                "nullable": true
+              },
+              "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-15T10:30:00.000Z"
+              },
+              "deleted_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": null,
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "Partner": {
+        "type": "object",
+        "description": "Partner profile summary. Present only for vendor_owner accounts.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "freelancer",
+              "creator"
+            ],
+            "example": "studio"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_kyc",
+              "live",
+              "suspended"
+            ],
+            "example": "draft"
+          }
+        }
+      },
+      "AuthTokens": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+          },
+          "refresh_token": {
+            "type": "string",
+            "example": "q8VbP3xT0m..."
+          },
+          "token_type": {
+            "type": "string",
+            "example": "Bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 900,
+            "description": "Access token lifetime in seconds"
+          }
+        }
+      },
+      "AuthResult": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "partner": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Partner"
+              }
+            ],
+            "nullable": true
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/AuthTokens"
+          }
+        }
+      },
+      "OtpLoginResult": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/AuthTokens"
+          },
+          "is_new_user": {
+            "type": "boolean",
+            "example": true
+          }
+        }
+      },
+      "Me": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "partner": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Partner"
+                  }
+                ],
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "DeviceInfo": {
+        "type": "object",
+        "description": "Optional at login: registers the session and push token together",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "ios",
+              "web"
+            ],
+            "example": "android"
+          },
+          "device_name": {
+            "type": "string",
+            "example": "Pixel 8"
+          },
+          "fcm_token": {
+            "type": "string",
+            "example": "fcm-registration-token-abc123"
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "app": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "vendor",
+              "admin"
+            ],
+            "example": "customer"
+          },
+          "platform": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "android",
+              "ios",
+              "web"
+            ],
+            "example": "android"
+          },
+          "device_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pixel 8"
+          },
+          "user_agent": {
+            "type": "string",
+            "nullable": true
+          },
+          "ip_address": {
+            "type": "string",
+            "nullable": true,
+            "example": "203.0.113.10"
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z"
+          },
+          "is_current": {
+            "type": "boolean",
+            "example": true
+          }
+        }
+      },
+      "AddressInput": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "example": "Home"
+          },
+          "line1": {
+            "type": "string",
+            "example": "12, Model Town Extension"
+          },
+          "line2": {
+            "type": "string",
+            "nullable": true
+          },
+          "landmark": {
+            "type": "string",
+            "nullable": true,
+            "example": "Near Krishna Mandir"
+          },
+          "area": {
+            "type": "string",
+            "nullable": true,
+            "example": "Model Town"
+          },
+          "city_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "city_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Ludhiana",
+            "description": "Free text when the city is not in the master list"
+          },
+          "state": {
+            "type": "string",
+            "nullable": true,
+            "example": "Punjab"
+          },
+          "pincode": {
+            "type": "string",
+            "nullable": true,
+            "example": "141002"
+          },
+          "lat": {
+            "type": "number",
+            "nullable": true,
+            "example": 30.8909
+          },
+          "lng": {
+            "type": "number",
+            "nullable": true,
+            "example": 75.8573
+          },
+          "is_default": {
+            "type": "boolean",
+            "example": false
+          }
+        }
+      },
+      "Address": {
+        "allOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "$ref": "#/components/schemas/AddressInput"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-15T10:30:00.000Z"
+              },
+              "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-15T10:30:00.000Z"
+              }
+            }
+          }
+        ]
+      },
+      "Preferences": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "wedding",
+              "pre-wedding"
+            ]
+          },
+          "styles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "candid",
+              "cinematic"
+            ]
+          },
+          "budget_min": {
+            "type": "number",
+            "nullable": true,
+            "example": 50000
+          },
+          "budget_max": {
+            "type": "number",
+            "nullable": true,
+            "example": 200000
+          },
+          "notification_settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "example": {
+              "push": true,
+              "sms": true,
+              "email": true,
+              "whatsapp": false
+            },
+            "description": "Merged key-by-key: send only the channels you want to change"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true
+          }
+        }
+      },
+      "Device": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fcm_token": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "ios",
+              "web"
+            ]
+          },
+          "app": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "vendor",
+              "admin"
+            ]
+          },
+          "device_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Success": {
+        "description": "Done",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SuccessEnvelope"
+            },
+            "example": {
+              "success": true,
+              "message": "Done"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Bad request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "success": false,
+              "message": "Nothing to update",
+              "code": "BAD_REQUEST"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing, invalid or expired access token / session",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "success": false,
+              "message": "Access token expired",
+              "code": "TOKEN_EXPIRED"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Not allowed for this role, or account blocked",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "success": false,
+              "message": "You do not have permission to perform this action",
+              "code": "FORBIDDEN"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Not found (also returned by endpoints disabled by a feature flag)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "success": false,
+              "message": "Not found",
+              "code": "NOT_FOUND"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Duplicate value",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "success": false,
+              "message": "This email is already registered",
+              "code": "EMAIL_TAKEN"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Rate limit or cooldown hit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "success": false,
+              "message": "Too many requests — please try again later",
+              "code": "RATE_LIMITED",
+              "retry_after": 42
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Unexpected server error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "success": false,
+              "message": "Internal server error",
+              "code": "SERVER_ERROR"
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "description": "Validation failed: show each `errors[].message` under its `field`",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ValidationErrorResponse"
+            },
+            "example": {
+              "success": false,
+              "message": "Validation failed",
+              "code": "VALIDATION_ERROR",
+              "errors": [
+                {
+                  "field": "email",
+                  "message": "Invalid email address"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "IdParam": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "PageParam": {
+        "name": "page",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      },
+      "LimitParam": {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      }
+    }
+  },
+  "paths": {
+    "/me": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Get the signed-in user",
+        "description": "Profile of the token's owner. `partner` is `{id, type, status}` for partner owners, otherwise `null`.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Me"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Profile fetched",
+                  "data": {
+                    "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                    "name": "Lens Studio",
+                    "email": "studio@example.com",
+                    "phone": "+919812345678",
+                    "role": "vendor_owner",
+                    "status": "active",
+                    "profile_image": null,
+                    "language": "en",
+                    "city_id": null,
+                    "city_name": null,
+                    "is_email_verified": false,
+                    "is_phone_verified": false,
+                    "created_at": "2026-12-15T10:30:00.000Z",
+                    "partner": {
+                      "id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                      "type": "studio",
+                      "status": "draft"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Update profile",
+        "description": "Send only the fields to change. Changing `email` resets `is_email_verified`. Phone and role cannot be changed here.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "profile_image": {
+                    "type": "string",
+                    "format": "uri",
+                    "nullable": true
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "hi",
+                      "pa"
+                    ]
+                  },
+                  "city_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true
+                  }
+                }
+              },
+              "example": {
+                "name": "Harpreet Kaur",
+                "language": "pa"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Me"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Profile updated",
+                  "data": {
+                    "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                    "name": "Harpreet Kaur",
+                    "language": "pa",
+                    "partner": null
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Delete my account",
+        "description": "Soft-deletes the account and signs out every device. The email/phone can register again afterwards.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              },
+              "example": {
+                "reason": "No longer needed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Your account has been deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/me/password": {
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Change password",
+        "description": "Needs the current password. This device stays signed in; every other device is signed out.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "current_password",
+                  "new_password",
+                  "confirm_password"
+                ],
+                "properties": {
+                  "current_password": {
+                    "type": "string"
+                  },
+                  "new_password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 64,
+                    "description": "At least one letter and one number"
+                  },
+                  "confirm_password": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "current_password": "Ludhiana2026",
+                "new_password": "NewPassw0rd",
+                "confirm_password": "NewPassw0rd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Password changed. Other devices have been signed out."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_CURRENT_PASSWORD or NO_PASSWORD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Current password is incorrect",
+                  "code": "INVALID_CURRENT_PASSWORD"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/me/sessions": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "List signed-in devices",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "description": "Active sessions, most recently used first. `is_current` marks this device.",
+        "responses": {
+          "200": {
+            "description": "Sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Session"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Sessions fetched",
+                  "data": [
+                    {
+                      "id": "5c1e2d3f-0000-4000-8000-000000000001",
+                      "app": "customer",
+                      "platform": "android",
+                      "device_name": "Pixel 8",
+                      "ip_address": "203.0.113.10",
+                      "last_used_at": "2026-12-15T10:30:00.000Z",
+                      "created_at": "2026-12-15T10:00:00.000Z",
+                      "is_current": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/me/addresses": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "List saved addresses",
+        "description": "Default address first.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "responses": {
+          "200": {
+            "description": "Addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Address"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Addresses fetched",
+                  "data": [
+                    {
+                      "id": "7d1e2d3f-0000-4000-8000-000000000001",
+                      "label": "Home",
+                      "line1": "12, Model Town Extension",
+                      "area": "Model Town",
+                      "city_name": "Ludhiana",
+                      "pincode": "141002",
+                      "is_default": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Add an address",
+        "description": "The first address becomes the default. Up to 20 addresses.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AddressInput"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "line1"
+                    ]
+                  }
+                ]
+              },
+              "example": {
+                "label": "Home",
+                "line1": "12, Model Town Extension",
+                "area": "Model Town",
+                "city_name": "Ludhiana",
+                "state": "Punjab",
+                "pincode": "141002"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Address"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Address added",
+                  "data": {
+                    "id": "7d1e2d3f-0000-4000-8000-000000000001",
+                    "label": "Home",
+                    "line1": "12, Model Town Extension",
+                    "is_default": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/me/addresses/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdParam"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Get one address",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "description": "One of the signed-in user's addresses.",
+        "responses": {
+          "200": {
+            "description": "Address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Address"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Address fetched",
+                  "data": {
+                    "id": "7d1e2d3f-0000-4000-8000-000000000001",
+                    "label": "Home",
+                    "line1": "12, Model Town Extension",
+                    "is_default": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Update an address",
+        "description": "Send only the fields to change. `is_default = true` moves the default here.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressInput"
+              },
+              "example": {
+                "landmark": "Opp. Gurdwara",
+                "is_default": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Address"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Address updated",
+                  "data": {
+                    "id": "7d1e2d3f-0000-4000-8000-000000000001",
+                    "landmark": "Opp. Gurdwara",
+                    "is_default": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Delete an address",
+        "description": "Deleting the default promotes the most recent remaining address.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Address deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/me/preferences": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Get preferences",
+        "description": "Users who never saved preferences get the defaults.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "responses": {
+          "200": {
+            "description": "Preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Preferences"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Preferences fetched",
+                  "data": {
+                    "categories": [],
+                    "styles": [],
+                    "budget_min": null,
+                    "budget_max": null,
+                    "notification_settings": {
+                      "push": true,
+                      "sms": true,
+                      "email": true,
+                      "whatsapp": false
+                    },
+                    "updated_at": null
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Update preferences",
+        "description": "Send only what changes. `notification_settings` is merged key by key.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preferences"
+              },
+              "example": {
+                "categories": [
+                  "wedding"
+                ],
+                "budget_max": 150000,
+                "notification_settings": {
+                  "whatsapp": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Preferences"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Preferences updated",
+                  "data": {
+                    "categories": [
+                      "wedding"
+                    ],
+                    "styles": [],
+                    "budget_min": null,
+                    "budget_max": 150000,
+                    "notification_settings": {
+                      "push": true,
+                      "sms": true,
+                      "email": true,
+                      "whatsapp": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/me/devices": {
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Register a push token (FCM)",
+        "description": "Call after login and whenever Firebase rotates the token. Re-registering the same token is safe.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fcm_token",
+                  "platform"
+                ],
+                "properties": {
+                  "fcm_token": {
+                    "type": "string"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios",
+                      "web"
+                    ]
+                  },
+                  "device_name": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "fcm_token": "fcm-registration-token-abc123",
+                "platform": "android",
+                "device_name": "Pixel 8"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Device"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Device registered",
+                  "data": {
+                    "id": "9e1e2d3f-0000-4000-8000-000000000001",
+                    "fcm_token": "fcm-registration-token-abc123",
+                    "platform": "android",
+                    "app": "customer",
+                    "device_name": "Pixel 8"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Remove a push token",
+        "description": "Stop push notifications to one token (e.g. notifications turned off on that phone).",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fcm_token"
+                ],
+                "properties": {
+                  "fcm_token": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "fcm_token": "fcm-registration-token-abc123"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Device removed"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Create a client or partner account",
+        "description": "Signs the user up and signs them in (returns tokens). Email **and** phone are both required.\n\n- `role: customer` → a client account. `role: partner` → a partner owner account plus a\n  partner profile in `draft` status; `partner_type` is then required.\n- Phone accepts `9876543210`, `09876543210` or `+919876543210`; returned as E.164.\n- Password: 8–64 characters with at least one letter and one number.\n- Email/phone verification comes later; both flags start `false`.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "email",
+                  "phone",
+                  "password",
+                  "confirm_password",
+                  "role"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80,
+                    "example": "Harpreet Kaur"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "example": "harpreet@example.com"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "example": "9876543210"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 64,
+                    "example": "Ludhiana2026"
+                  },
+                  "confirm_password": {
+                    "type": "string",
+                    "example": "Ludhiana2026"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "customer",
+                      "partner"
+                    ],
+                    "example": "customer"
+                  },
+                  "partner_type": {
+                    "type": "string",
+                    "enum": [
+                      "studio",
+                      "freelancer",
+                      "creator"
+                    ],
+                    "description": "Required when role = partner"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios",
+                      "web"
+                    ]
+                  },
+                  "device_name": {
+                    "type": "string"
+                  },
+                  "fcm_token": {
+                    "type": "string"
+                  }
+                }
+              },
+              "examples": {
+                "client": {
+                  "summary": "Client signup",
+                  "value": {
+                    "name": "Harpreet Kaur",
+                    "email": "harpreet@example.com",
+                    "phone": "9876543210",
+                    "password": "Ludhiana2026",
+                    "confirm_password": "Ludhiana2026",
+                    "role": "customer",
+                    "platform": "android"
+                  }
+                },
+                "partner": {
+                  "summary": "Partner signup (studio)",
+                  "value": {
+                    "name": "Lens Studio",
+                    "email": "studio@example.com",
+                    "phone": "9812345678",
+                    "password": "Studio2026",
+                    "confirm_password": "Studio2026",
+                    "role": "partner",
+                    "partner_type": "studio"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account created and signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AuthResult"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Account created",
+                  "data": {
+                    "user": {
+                      "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                      "name": "Lens Studio",
+                      "email": "studio@example.com",
+                      "phone": "+919812345678",
+                      "role": "vendor_owner",
+                      "status": "active",
+                      "profile_image": null,
+                      "language": "en",
+                      "city_id": null,
+                      "city_name": null,
+                      "is_email_verified": false,
+                      "is_phone_verified": false,
+                      "created_at": "2026-12-15T10:30:00.000Z"
+                    },
+                    "partner": {
+                      "id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                      "type": "studio",
+                      "status": "draft"
+                    },
+                    "tokens": {
+                      "access_token": "eyJhbGciOi...",
+                      "refresh_token": "q8VbP3xT0m...",
+                      "token_type": "Bearer",
+                      "expires_in": 900
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EMAIL_TAKEN or PHONE_TAKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "email": {
+                    "value": {
+                      "success": false,
+                      "message": "This email is already registered",
+                      "code": "EMAIL_TAKEN"
+                    }
+                  },
+                  "phone": {
+                    "value": {
+                      "success": false,
+                      "message": "This phone number is already registered",
+                      "code": "PHONE_TAKEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in with email or phone + password",
+        "description": "`identifier` may be an email or a phone number (with or without +91). `app` says which app is\nsigning in: `customer` (client app) or `partner` (partner app). A client account on the partner\napp (or vice versa) gets `403 WRONG_APP`. Staff use **POST /auth/admin/login**.\n\nUnknown account and wrong password return the **same** `401 INVALID_CREDENTIALS`.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "identifier",
+                  "password",
+                  "app"
+                ],
+                "properties": {
+                  "identifier": {
+                    "type": "string",
+                    "example": "harpreet@example.com"
+                  },
+                  "password": {
+                    "type": "string",
+                    "example": "Ludhiana2026"
+                  },
+                  "app": {
+                    "type": "string",
+                    "enum": [
+                      "customer",
+                      "partner"
+                    ],
+                    "example": "customer"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios",
+                      "web"
+                    ]
+                  },
+                  "device_name": {
+                    "type": "string"
+                  },
+                  "fcm_token": {
+                    "type": "string"
+                  }
+                }
+              },
+              "examples": {
+                "email": {
+                  "summary": "By email",
+                  "value": {
+                    "identifier": "harpreet@example.com",
+                    "password": "Ludhiana2026",
+                    "app": "customer"
+                  }
+                },
+                "phone": {
+                  "summary": "By phone",
+                  "value": {
+                    "identifier": "9812345678",
+                    "password": "Studio2026",
+                    "app": "partner",
+                    "platform": "android",
+                    "fcm_token": "fcm-token-abc123"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AuthResult"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Logged in",
+                  "data": {
+                    "user": {
+                      "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                      "name": "Harpreet Kaur",
+                      "email": "harpreet@example.com",
+                      "phone": "+919876543210",
+                      "role": "customer",
+                      "status": "active",
+                      "profile_image": null,
+                      "language": "en",
+                      "city_id": null,
+                      "city_name": null,
+                      "is_email_verified": false,
+                      "is_phone_verified": false,
+                      "created_at": "2026-12-15T10:30:00.000Z"
+                    },
+                    "partner": null,
+                    "tokens": {
+                      "access_token": "eyJhbGciOi...",
+                      "refresh_token": "q8VbP3xT0m...",
+                      "token_type": "Bearer",
+                      "expires_in": 900
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Incorrect email/phone or password",
+                  "code": "INVALID_CREDENTIALS"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_BLOCKED or WRONG_APP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "blocked": {
+                    "value": {
+                      "success": false,
+                      "message": "Your account has been blocked. Please contact support.",
+                      "code": "ACCOUNT_BLOCKED"
+                    }
+                  },
+                  "wrongApp": {
+                    "value": {
+                      "success": false,
+                      "message": "This is a partner account. Please sign in with the Art Crew Partner app.",
+                      "code": "WRONG_APP"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/password/forgot": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Send a password reset code",
+        "description": "Always answers **200** with the same message, whether or not the account exists.\nIf it exists and is active, a 6-digit code is sent by email (email identifier) or SMS (phone identifier).\nThe code expires in 10 minutes and allows 5 attempts. Use the **same identifier** in /auth/password/reset.\n\nLimits per identifier: 60 s between requests, 5 per hour (`429 RATE_LIMITED` with `retry_after`).\nDevelopment only (`RESET_CODE_DEV_MODE=true`): the code is returned as `dev_reset_code`.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "identifier"
+                ],
+                "properties": {
+                  "identifier": {
+                    "type": "string",
+                    "example": "harpreet@example.com"
+                  }
+                }
+              },
+              "example": {
+                "identifier": "harpreet@example.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Generic acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "expires_in": {
+                              "type": "integer",
+                              "example": 600
+                            },
+                            "resend_after": {
+                              "type": "integer",
+                              "example": 60
+                            },
+                            "dev_reset_code": {
+                              "type": "string",
+                              "example": "482913",
+                              "description": "Development only"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "If an account exists for this email or phone, a reset code has been sent.",
+                  "data": {
+                    "expires_in": 600,
+                    "resend_after": 60,
+                    "dev_reset_code": "482913"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/password/reset": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Set a new password with the reset code",
+        "description": "On success every session of the account is signed out (all devices). No tokens are returned:\nsend the user to the login screen.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "identifier",
+                  "code",
+                  "new_password",
+                  "confirm_password"
+                ],
+                "properties": {
+                  "identifier": {
+                    "type": "string",
+                    "example": "harpreet@example.com"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "example": "482913"
+                  },
+                  "new_password": {
+                    "type": "string",
+                    "example": "NewPassw0rd"
+                  },
+                  "confirm_password": {
+                    "type": "string",
+                    "example": "NewPassw0rd"
+                  }
+                }
+              },
+              "example": {
+                "identifier": "harpreet@example.com",
+                "code": "482913",
+                "new_password": "NewPassw0rd",
+                "confirm_password": "NewPassw0rd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Password reset. Please sign in."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_RESET_CODE (wrong, expired, already used, or too many attempts)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This code is invalid or has expired. Request a new one.",
+                  "code": "INVALID_RESET_CODE"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Get a new access token",
+        "description": "Call once when an API call returns 401. Returns a **new** refresh token: store it and discard the old one.\nRe-using an old refresh token signs that device out. If this call fails, sign the user out.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "refresh_token"
+                ],
+                "properties": {
+                  "refresh_token": {
+                    "type": "string",
+                    "example": "q8VbP3xT0m..."
+                  }
+                }
+              },
+              "example": {
+                "refresh_token": "q8VbP3xT0m..."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New token pair",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "tokens": {
+                              "$ref": "#/components/schemas/AuthTokens"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Token refreshed",
+                  "data": {
+                    "tokens": {
+                      "access_token": "eyJhbGciOi...",
+                      "refresh_token": "n3wR3fr35h...",
+                      "token_type": "Bearer",
+                      "expires_in": 900
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refresh token invalid, reused or expired: sign the user out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid refresh token — please log in again",
+                  "code": "UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign out this device (or every device)",
+        "description": "Ends the current session and removes its push token. `all_devices = true` signs out everywhere.",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "all_devices": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              },
+              "example": {
+                "all_devices": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Logged out"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/admin/login": {
+      "post": {
+        "tags": [
+          "Admin · Auth"
+        ],
+        "summary": "Staff sign-in (admin panel)",
+        "description": "Email + password for admin / support / finance accounts. Same message for unknown email and wrong password.",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "example": "admin@artcrew.in"
+                  },
+                  "password": {
+                    "type": "string",
+                    "example": "your-admin-password"
+                  }
+                }
+              },
+              "example": {
+                "email": "admin@artcrew.in",
+                "password": "your-admin-password"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "user": {
+                              "$ref": "#/components/schemas/AdminUser"
+                            },
+                            "tokens": {
+                              "$ref": "#/components/schemas/AuthTokens"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Logged in",
+                  "data": {
+                    "user": {
+                      "id": "1a2b3c4d-0000-4000-8000-000000000001",
+                      "name": "Super Admin",
+                      "email": "admin@artcrew.in",
+                      "role": "admin",
+                      "status": "active"
+                    },
+                    "tokens": {
+                      "access_token": "eyJhbGciOi...",
+                      "refresh_token": "q8VbP3xT0m...",
+                      "token_type": "Bearer",
+                      "expires_in": 900
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong email or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid email or password",
+                  "code": "UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/otp/send": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "deprecated": true,
+        "summary": "[Disabled] Send login OTP",
+        "description": "**Disabled by feature flag (AUTH_OTP_LOGIN_ENABLED).** Returns 404 while the flag is off. Kept for a later release.\n\nSends a 6-digit code to exactly one of `phone` / `email`. 30 s between resends, 5 per hour.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "example": "9876543210"
+                  },
+                  "email": {
+                    "type": "string",
+                    "example": "harpreet@example.com"
+                  }
+                }
+              },
+              "example": {
+                "phone": "9876543210"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OTP sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "OTP sent to your mobile number",
+                  "data": {
+                    "channel": "sms",
+                    "expires_in": 300,
+                    "resend_after": 30
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/otp/verify": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "deprecated": true,
+        "summary": "[Disabled] Verify OTP and sign in / sign up",
+        "description": "**Disabled by feature flag (AUTH_OTP_LOGIN_ENABLED).** Returns 404 while the flag is off.",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "otp",
+                  "app"
+                ],
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "example": "9876543210"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "example": "482913"
+                  },
+                  "app": {
+                    "type": "string",
+                    "enum": [
+                      "customer",
+                      "vendor"
+                    ]
+                  }
+                }
+              },
+              "example": {
+                "phone": "9876543210",
+                "otp": "482913",
+                "app": "customer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/OtpLoginResult"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Logged in",
+                  "data": {
+                    "user": {
+                      "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                      "role": "customer"
+                    },
+                    "tokens": {
+                      "access_token": "eyJhbGciOi...",
+                      "refresh_token": "q8VbP3xT0m...",
+                      "token_type": "Bearer",
+                      "expires_in": 900
+                    },
+                    "is_new_user": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/social": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "deprecated": true,
+        "summary": "[Disabled] Sign in with Google / Apple",
+        "description": "**Disabled by feature flag (AUTH_SOCIAL_ENABLED).** Returns 404 while the flag is off.",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "provider",
+                  "id_token",
+                  "app"
+                ],
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "google",
+                      "apple"
+                    ]
+                  },
+                  "id_token": {
+                    "type": "string"
+                  },
+                  "app": {
+                    "type": "string",
+                    "enum": [
+                      "customer",
+                      "vendor"
+                    ]
+                  }
+                }
+              },
+              "example": {
+                "provider": "google",
+                "id_token": "eyJhbGciOiJSUzI1NiIs...",
+                "app": "customer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/OtpLoginResult"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Logged in",
+                  "data": {
+                    "user": {
+                      "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                      "role": "customer"
+                    },
+                    "tokens": {
+                      "access_token": "eyJhbGciOi...",
+                      "refresh_token": "q8VbP3xT0m...",
+                      "token_type": "Bearer",
+                      "expires_in": 900
+                    },
+                    "is_new_user": false
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/admin/users": {
+      "get": {
+        "tags": [
+          "Admin · Users"
+        ],
+        "summary": "List users",
+        "description": "Paginated, newest first. Filters combine with AND; `q` matches name, phone or email.",
+        "x-roles": [
+          "admin",
+          "support"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "vendor_owner",
+                "vendor_member",
+                "admin",
+                "support",
+                "finance"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "blocked",
+                "deleted"
+              ]
+            }
+          },
+          {
+            "name": "city_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "harpreet"
+          },
+          {
+            "name": "include_deleted",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminUser"
+                          }
+                        },
+                        "meta": {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Users fetched",
+                  "data": [
+                    {
+                      "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                      "name": "Harpreet Kaur",
+                      "email": "harpreet@example.com",
+                      "phone": "+919876543210",
+                      "role": "customer",
+                      "status": "active"
+                    }
+                  ],
+                  "meta": {
+                    "page": 1,
+                    "limit": 20,
+                    "total": 1,
+                    "total_pages": 1
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin · Users"
+        ],
+        "summary": "Create a user",
+        "description": "Staff roles (admin / support / finance) need an email and a password.",
+        "x-roles": [
+          "admin"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role",
+                  "name"
+                ],
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "customer",
+                      "vendor_owner",
+                      "vendor_member",
+                      "admin",
+                      "support",
+                      "finance"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "Required for staff; 8–72 chars, a letter and a number"
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "hi",
+                      "pa"
+                    ]
+                  },
+                  "city_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              },
+              "example": {
+                "role": "support",
+                "name": "Support Agent",
+                "email": "support1@artcrew.in",
+                "password": "Support2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AdminUser"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "User created",
+                  "data": {
+                    "id": "2a2b3c4d-0000-4000-8000-000000000002",
+                    "name": "Support Agent",
+                    "email": "support1@artcrew.in",
+                    "role": "support",
+                    "status": "active"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/admin/users/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdParam"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Admin · Users"
+        ],
+        "summary": "Get a user (with active sessions)",
+        "description": "Includes soft-deleted users.",
+        "x-roles": [
+          "admin",
+          "support"
+        ],
+        "responses": {
+          "200": {
+            "description": "User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/AdminUser"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "active_sessions": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/Session"
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "User fetched",
+                  "data": {
+                    "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                    "name": "Harpreet Kaur",
+                    "role": "customer",
+                    "status": "active",
+                    "active_sessions": []
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin · Users"
+        ],
+        "summary": "Update a user",
+        "description": "Profile, role, status (active/blocked) or password. Blocking, a role change or a password reset signs the user out everywhere. You cannot change your own role or status.",
+        "x-roles": [
+          "admin"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "customer",
+                      "vendor_owner",
+                      "vendor_member",
+                      "admin",
+                      "support",
+                      "finance"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "blocked"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "nullable": true
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "profile_image": {
+                    "type": "string",
+                    "format": "uri",
+                    "nullable": true
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "hi",
+                      "pa"
+                    ]
+                  },
+                  "city_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true
+                  }
+                }
+              },
+              "example": {
+                "status": "blocked"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AdminUser"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "User updated",
+                  "data": {
+                    "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                    "status": "blocked"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin · Users"
+        ],
+        "summary": "Delete a user",
+        "description": "Soft delete + sign out everywhere. You cannot delete yourself here.",
+        "x-roles": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "User deleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    }
+  }
+}

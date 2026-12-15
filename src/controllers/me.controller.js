@@ -1,6 +1,8 @@
-const bcrypt = require('bcryptjs');
 const { withTransaction } = require('../config/db');
 const UserModel = require('../models/user.model');
+const PartnerModel = require('../models/partner.model');
+const PasswordService = require('../services/password.service');
+const { publicUser, publicPartner } = require('../utils/serializers');
 const SessionModel = require('../models/session.model');
 const DeviceModel = require('../models/device.model');
 const AddressModel = require('../models/address.model');
@@ -17,11 +19,16 @@ const pick = (obj, keys) =>
 
 // ─────────────────────────── Profile ───────────────────────────
 
+const withPartner = async (user) => ({
+  ...publicUser(user),
+  partner: user.role === 'vendor_owner' ? publicPartner(await PartnerModel.findByUserId(user.id)) : null,
+});
+
 // GET /me
 const getMe = async (req, res) => {
   const user = await UserModel.findById(req.user.id);
   if (!user) throw new AppError(404, 'User not found');
-  return successResponse(res, 200, 'Profile fetched', user);
+  return successResponse(res, 200, 'Profile fetched', await withPartner(user));
 };
 
 // PATCH /me — name, email, profile_image, language, city_id
@@ -37,20 +44,19 @@ const updateMe = async (req, res) => {
   }
 
   const user = await UserModel.update(req.user.id, fields);
-  return successResponse(res, 200, 'Profile updated', user);
+  return successResponse(res, 200, 'Profile updated', await withPartner(user));
 };
 
-// POST /me/password — staff accounts (or anyone who has a password set).
+// POST /me/password — any role with a password. Keeps this device signed in, signs out all others.
 const changePassword = async (req, res) => {
-  const hash = await UserModel.getPasswordHash(req.user.id);
-  if (!hash) throw new AppError(400, 'This account does not use a password');
-  if (!(await bcrypt.compare(req.body.current_password, hash))) {
-    throw new AppError(400, 'Current password is incorrect');
-  }
-
-  await UserModel.update(req.user.id, { password_hash: await bcrypt.hash(req.body.new_password, 12) });
-  await audit({ actorId: req.user.id, action: 'user.password_changed', entity: 'user', entityId: req.user.id, ip: req.ip });
-  return successResponse(res, 200, 'Password changed');
+  await PasswordService.changePassword({
+    userId: req.user.id,
+    sessionId: req.user.sessionId,
+    currentPassword: req.body.current_password,
+    newPassword: req.body.new_password,
+    ip: req.ip,
+  });
+  return successResponse(res, 200, 'Password changed. Other devices have been signed out.');
 };
 
 // DELETE /me — account deletion request (DPDP). Soft-deletes and ends every session;

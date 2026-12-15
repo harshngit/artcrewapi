@@ -1,11 +1,18 @@
 const { rateLimit } = require('express-rate-limit');
+const env = require('../config/env');
 
 const handler = (req, res) =>
-  res.status(429).json({ success: false, message: 'Too many requests — please try again later' });
+  res.status(429).json({ success: false, message: 'Too many requests — please try again later', code: 'RATE_LIMITED' });
 
-// Per-IP limits. Per-number OTP limits (cooldown, hourly cap) are enforced in auth.service.
-const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false, handler });
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, handler });
-const apiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false, handler });
+// Per-IP limits. Per-identifier limits (OTP / reset-code cooldown and hourly cap) are enforced in the services.
+// Skipped under NODE_ENV=test so the suite can make many calls from one IP; the per-identifier limits stay on.
+const limiter = (windowMs, limit) =>
+  rateLimit({ windowMs, limit, standardHeaders: 'draft-7', legacyHeaders: false, handler, skip: () => env.isTest });
 
-module.exports = { otpLimiter, loginLimiter, apiLimiter };
+const otpLimiter = limiter(15 * 60 * 1000, 20);
+const loginLimiter = limiter(15 * 60 * 1000, 10);
+const registerLimiter = limiter(60 * 60 * 1000, 10);
+const passwordLimiter = limiter(15 * 60 * 1000, 10);
+const apiLimiter = limiter(60 * 1000, 300);
+
+module.exports = { otpLimiter, loginLimiter, registerLimiter, passwordLimiter, apiLimiter };

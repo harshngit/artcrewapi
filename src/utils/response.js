@@ -1,3 +1,5 @@
+const { codeForStatus } = require('./errorCodes');
+
 const successResponse = (res, statusCode = 200, message = 'Success', data = null, meta = null) => {
   const payload = { success: true, message };
   if (data !== null) payload.data = data;
@@ -5,8 +7,8 @@ const successResponse = (res, statusCode = 200, message = 'Success', data = null
   return res.status(statusCode).json(payload);
 };
 
-const errorResponse = (res, statusCode = 500, message = 'Internal server error', errors = null) => {
-  const payload = { success: false, message };
+const errorResponse = (res, statusCode = 500, message = 'Internal server error', errors = null, code = null) => {
+  const payload = { success: false, message, code: code || codeForStatus(statusCode) };
   if (errors) payload.errors = errors;
   return res.status(statusCode).json(payload);
 };
