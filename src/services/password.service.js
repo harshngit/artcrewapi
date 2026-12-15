@@ -6,6 +6,7 @@ const env = require('../config/env');
 const { withTransaction } = require('../config/db');
 const AppError = require('../utils/AppError');
 const audit = require('../utils/audit');
+const logger = require('../utils/logger');
 const { publicUser, publicPartner } = require('../utils/serializers');
 const { sendResetCodeSms, sendResetCodeEmail } = require('../utils/notifier');
 const UserModel = require('../models/user.model');
@@ -159,9 +160,19 @@ const forgotPassword = async ({ identifierType, identifier, ip }) => {
   });
 
   if (!canReset) return {};
-  if (identifierType === 'phone') await sendResetCodeSms(identifier, code);
-  else await sendResetCodeEmail(identifier, code);
+  deliverResetCode(identifierType, identifier, code);
   return env.reset.devMode ? { dev_reset_code: code } : {};
+};
+
+// Fire-and-forget: the response must not wait for email/SMS, or its timing would reveal that the account exists.
+// Failures are logged, never thrown (there is no request left to fail).
+const deliverResetCode = (identifierType, identifier, code) => {
+  const send = identifierType === 'phone' ? sendResetCodeSms : sendResetCodeEmail;
+  setImmediate(() => {
+    Promise.resolve()
+      .then(() => send(identifier, code))
+      .catch((err) => logger.error(`[reset-code] delivery failed (${identifierType}):`, err.message));
+  });
 };
 
 const resetPassword = async ({ identifierType, identifier, code, newPassword, ip }) => {

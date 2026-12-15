@@ -29,7 +29,7 @@ const applyTestEnv = () => {
   process.env.RESET_CODE_DEV_MODE = 'true';
   process.env.OTP_DEV_MODE = 'true';
   process.env.SWAGGER_ENABLED = 'true';
-  for (const k of ['MSG91_AUTH_KEY', 'SMTP_HOST', 'GOOGLE_CLIENT_IDS', 'APPLE_CLIENT_IDS', 'CORS_ORIGINS']) process.env[k] = '';
+  for (const k of ['MSG91_AUTH_KEY', 'SMTP_HOST', 'GOOGLE_CLIENT_IDS', 'APPLE_CLIENT_IDS', 'CORS_ORIGINS', 'ADMIN_PASSWORD']) process.env[k] = '';
 };
 
 module.exports = { applyTestEnv };
