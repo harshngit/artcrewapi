@@ -96,10 +96,10 @@ const register = async (req, res) => {
   return successResponse(res, 201, 'Account created', result);
 };
 
-// POST /auth/login
+// POST /auth/login — one login for every app user; `app` in the body is ignored (routing is by user.role).
 const login = async (req, res) => {
-  const { identifier, identifier_type: identifierType, password, app } = req.body;
-  const result = await PasswordService.login({ identifierType, identifier, password, app, device: deviceFromRequest(req) });
+  const { identifier, identifier_type: identifierType, password } = req.body;
+  const result = await PasswordService.login({ identifierType, identifier, password, device: deviceFromRequest(req) });
   return successResponse(res, 200, 'Logged in', result);
 };
 

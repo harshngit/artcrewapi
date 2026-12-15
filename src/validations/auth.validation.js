@@ -150,7 +150,7 @@ const register = [
 const login = [
   identifierRule,
   body('password').isString().notEmpty().withMessage('Password is required'),
-  body('app').isIn(['customer', 'partner']).withMessage("app must be 'customer' or 'partner'"),
+  // `app` (deprecated) is accepted but not validated or used: routing is by user.role.
   ...deviceFields,
 ];
 

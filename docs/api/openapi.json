@@ -2104,8 +2104,8 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Sign in with email or phone + password",
-        "description": "`identifier` may be an email or a phone number (with or without +91). `app` says which app is\nsigning in: `customer` (client app) or `partner` (partner app). A client account on the partner\napp (or vice versa) gets `403 WRONG_APP`. Staff use **POST /auth/admin/login**.\n\nUnknown account and wrong password return the **same** `401 INVALID_CREDENTIALS`.\n",
+        "summary": "Sign in with email or phone + password (all app users)",
+        "description": "One login for clients and partners. `identifier` may be an email or a phone number (with or without +91).\nAfter login, route by `data.user.role`: `customer` → client screens; `vendor_owner` → partner screens\n(use `data.partner.type` and `data.partner.status`).\n\nUnknown account, wrong password, and staff accounts all return the **same** `401 INVALID_CREDENTIALS`.\nStaff sign in through **POST /auth/admin/login**.\n",
         "security": [],
         "x-roles": [
           "public"
@@ -2118,8 +2118,7 @@
                 "type": "object",
                 "required": [
                   "identifier",
-                  "password",
-                  "app"
+                  "password"
                 ],
                 "properties": {
                   "identifier": {
@@ -2132,11 +2131,8 @@
                   },
                   "app": {
                     "type": "string",
-                    "enum": [
-                      "customer",
-                      "partner"
-                    ],
-                    "example": "customer"
+                    "deprecated": true,
+                    "description": "ignored; routing is by user.role"
                   },
                   "platform": {
                     "type": "string",
@@ -2159,8 +2155,7 @@
                   "summary": "By email",
                   "value": {
                     "identifier": "harpreet@example.com",
-                    "password": "Ludhiana2026",
-                    "app": "customer"
+                    "password": "Ludhiana2026"
                   }
                 },
                 "phone": {
@@ -2168,7 +2163,6 @@
                   "value": {
                     "identifier": "9812345678",
                     "password": "Studio2026",
-                    "app": "partner",
                     "platform": "android",
                     "fcm_token": "fcm-token-abc123"
                   }
@@ -2244,27 +2238,16 @@
             }
           },
           "403": {
-            "description": "ACCOUNT_BLOCKED or WRONG_APP",
+            "description": "ACCOUNT_BLOCKED",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 },
-                "examples": {
-                  "blocked": {
-                    "value": {
-                      "success": false,
-                      "message": "Your account has been blocked. Please contact support.",
-                      "code": "ACCOUNT_BLOCKED"
-                    }
-                  },
-                  "wrongApp": {
-                    "value": {
-                      "success": false,
-                      "message": "This is a partner account. Please sign in with the Art Crew Partner app.",
-                      "code": "WRONG_APP"
-                    }
-                  }
+                "example": {
+                  "success": false,
+                  "message": "Your account has been blocked. Please contact support.",
+                  "code": "ACCOUNT_BLOCKED"
                 }
               }
             }

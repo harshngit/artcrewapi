@@ -18,17 +18,12 @@ const { issueSession } = require('./auth.service');
 
 const RESET_PURPOSE = 'password_reset';
 
-// app sent by the client → sessions.app value and the only role allowed in.
-const APPS = {
-  customer: { sessionApp: 'customer', role: 'customer' },
-  partner: { sessionApp: 'vendor', role: 'vendor_owner' },
-};
-
-const WRONG_APP_MESSAGE = {
-  customer: 'This is a client account. Please sign in with the Art Crew client app.',
-  vendor_owner: 'This is a partner account. Please sign in with the Art Crew Partner app.',
-  vendor_member: 'Team member accounts cannot sign in yet. Ask the partner owner for access.',
-  staff: 'Staff accounts must sign in through the admin panel.',
+// Roles that may sign in through POST /auth/login → the sessions.app value for each.
+// The session app is derived from the role, never from the request. Every other role (staff, vendor_member)
+// is answered exactly like a wrong password, so this endpoint never issues staff tokens or reveals staff accounts.
+const SESSION_APP_BY_ROLE = {
+  customer: 'customer',
+  vendor_owner: 'vendor',
 };
 
 const invalidCredentials = () => new AppError(401, 'Incorrect email/phone or password', { code: 'INVALID_CREDENTIALS' });
@@ -102,7 +97,8 @@ const register = async ({ name, email, phone, password, role, partnerType, devic
 
 // ─────────────────────────── Login ───────────────────────────
 
-const login = async ({ identifierType, identifier, password, app, device }) => {
+// Single login for every app user. The client routes by user.role after login; any `app` sent is ignored.
+const login = async ({ identifierType, identifier, password, device }) => {
   const user = await UserModel.findWithPasswordBy(identifierType, identifier);
 
   // Always run bcrypt, even with no account / no password, so timing does not reveal which accounts exist.
@@ -111,17 +107,16 @@ const login = async ({ identifierType, identifier, password, app, device }) => {
   if (!user || !user.password_hash || !ok) throw invalidCredentials();
   delete user.password_hash;
 
+  // Staff (and other non-app roles) get the same 401 as a wrong password; checked before `blocked` so a
+  // blocked staff account is not revealed either.
+  const sessionApp = SESSION_APP_BY_ROLE[user.role];
+  if (!sessionApp) throw invalidCredentials();
+
   if (user.status === 'blocked') {
     throw new AppError(403, 'Your account has been blocked. Please contact support.', { code: 'ACCOUNT_BLOCKED' });
   }
 
-  const target = APPS[app];
-  if (user.role !== target.role) {
-    const isStaff = ['admin', 'support', 'finance'].includes(user.role);
-    throw new AppError(403, WRONG_APP_MESSAGE[isStaff ? 'staff' : user.role] || WRONG_APP_MESSAGE.staff, { code: 'WRONG_APP' });
-  }
-
-  const tokens = await issueSession(user, { app: target.sessionApp, ...deviceOpts(device) });
+  const tokens = await issueSession(user, { app: sessionApp, ...deviceOpts(device) });
   const fresh = await UserModel.findById(user.id); // picks up last_login_at
   return { user: publicUser(fresh), partner: await partnerFor(fresh), tokens };
 };
@@ -222,4 +217,4 @@ const changePassword = async ({ userId, sessionId, currentPassword, newPassword,
   });
 };
 
-module.exports = { register, login, forgotPassword, resetPassword, changePassword, hashPassword, APPS };
+module.exports = { register, login, forgotPassword, resetPassword, changePassword, hashPassword, SESSION_APP_BY_ROLE };

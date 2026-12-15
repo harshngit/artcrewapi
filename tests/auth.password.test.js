@@ -223,31 +223,60 @@ describe('POST /auth/login', () => {
     expect(res.body.code).toBe('INVALID_CREDENTIALS');
   });
 
-  test('partner on the customer app → 403 WRONG_APP', async () => {
-    const res = await api.post('/auth/login').send({ identifier: partner.user.email, password: DEFAULT_PASSWORD, app: 'customer' });
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('WRONG_APP');
-    expect(res.body.message).toMatch(/Partner app/);
-  });
+  // Single login: `app` is optional and ignored; the session app comes from the role.
+  const sessionAppOf = async (res) => {
+    const { rows } = await pool.query('SELECT app FROM sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1', [
+      res.body.data.user.id,
+    ]);
+    return rows[0].app;
+  };
 
-  test('customer on the partner app → 403 WRONG_APP', async () => {
+  test('customer with app=partner → 200, customer session', async () => {
     const res = await api.post('/auth/login').send({ identifier: customer.user.email, password: DEFAULT_PASSWORD, app: 'partner' });
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('WRONG_APP');
-    expect(res.body.message).toMatch(/client app/);
+    expect(res.status).toBe(200);
+    expect(res.body.data.user.role).toBe('customer');
+    expect(res.body.data.partner).toBeNull();
+    expect(await sessionAppOf(res)).toBe('customer');
   });
 
-  test('staff on an app → 403 WRONG_APP', async () => {
-    const { user } = await createUser('admin');
-    const res = await api.post('/auth/login').send({ identifier: user.email, password: DEFAULT_PASSWORD, app: 'customer' });
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('WRONG_APP');
+  test('partner with no app → 200, vendor session', async () => {
+    const res = await api.post('/auth/login').send({ identifier: partner.user.email, password: DEFAULT_PASSWORD });
+    expect(res.status).toBe(200);
+    expect(res.body.data.user.role).toBe('vendor_owner');
+    expect(res.body.data.partner).toMatchObject({ type: 'studio', status: 'draft' });
+    expect(await sessionAppOf(res)).toBe('vendor');
   });
 
-  test('bad identifier / app → 422', async () => {
+  test('partner with app=customer → 200', async () => {
+    const res = await api.post('/auth/login').send({ identifier: partner.user.email, password: DEFAULT_PASSWORD, app: 'customer' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.user.role).toBe('vendor_owner');
+    expect(await sessionAppOf(res)).toBe('vendor');
+  });
+
+  test.each(['admin', 'support', 'finance', 'vendor_member'])(
+    '%s on /auth/login → 401 INVALID_CREDENTIALS (same as a wrong password)',
+    async (role) => {
+      const { user } = await createUser(role);
+      const res = await api.post('/auth/login').send({ identifier: user.email, password: DEFAULT_PASSWORD });
+      const wrong = await api.post('/auth/login').send({ identifier: customer.user.email, password: 'WrongPass1' });
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual(wrong.body);
+      expect(res.body.data).toBeUndefined();
+    }
+  );
+
+  test('blocked staff account is not revealed (401, not 403)', async () => {
+    const { user } = await createUser('admin', { status: 'blocked' });
+    const res = await api.post('/auth/login').send({ identifier: user.email, password: DEFAULT_PASSWORD });
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe('INVALID_CREDENTIALS');
+  });
+
+  test('bad identifier → 422; any app value is accepted', async () => {
     const res = await api.post('/auth/login').send({ identifier: 'nonsense', password: 'x', app: 'web' });
     expect(res.status).toBe(422);
-    expect(fieldsOf(res)).toEqual(expect.arrayContaining(['identifier', 'app']));
+    expect(fieldsOf(res)).toEqual(['identifier']);
   });
 
   test('staff admin login still works', async () => {

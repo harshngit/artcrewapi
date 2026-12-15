@@ -88,13 +88,14 @@ router.post('/register', registerLimiter, v.register, validate, ctrl.register);
  * /auth/login:
  *   post:
  *     tags: [Auth]
- *     summary: Sign in with email or phone + password
+ *     summary: Sign in with email or phone + password (all app users)
  *     description: |
- *       `identifier` may be an email or a phone number (with or without +91). `app` says which app is
- *       signing in: `customer` (client app) or `partner` (partner app). A client account on the partner
- *       app (or vice versa) gets `403 WRONG_APP`. Staff use **POST /auth/admin/login**.
+ *       One login for clients and partners. `identifier` may be an email or a phone number (with or without +91).
+ *       After login, route by `data.user.role`: `customer` → client screens; `vendor_owner` → partner screens
+ *       (use `data.partner.type` and `data.partner.status`).
  *
- *       Unknown account and wrong password return the **same** `401 INVALID_CREDENTIALS`.
+ *       Unknown account, wrong password, and staff accounts all return the **same** `401 INVALID_CREDENTIALS`.
+ *       Staff sign in through **POST /auth/admin/login**.
  *     security: []
  *     x-roles: [public]
  *     requestBody:
@@ -103,17 +104,17 @@ router.post('/register', registerLimiter, v.register, validate, ctrl.register);
  *         application/json:
  *           schema:
  *             type: object
- *             required: [identifier, password, app]
+ *             required: [identifier, password]
  *             properties:
  *               identifier: { type: string, example: 'harpreet@example.com' }
  *               password: { type: string, example: 'Ludhiana2026' }
- *               app: { type: string, enum: [customer, partner], example: customer }
+ *               app: { type: string, deprecated: true, description: 'ignored; routing is by user.role' }
  *               platform: { type: string, enum: [android, ios, web] }
  *               device_name: { type: string }
  *               fcm_token: { type: string }
  *           examples:
- *             email: { summary: By email, value: { identifier: 'harpreet@example.com', password: 'Ludhiana2026', app: customer } }
- *             phone: { summary: By phone, value: { identifier: '9812345678', password: 'Studio2026', app: partner, platform: android, fcm_token: 'fcm-token-abc123' } }
+ *             email: { summary: By email, value: { identifier: 'harpreet@example.com', password: 'Ludhiana2026' } }
+ *             phone: { summary: By phone, value: { identifier: '9812345678', password: 'Studio2026', platform: android, fcm_token: 'fcm-token-abc123' } }
  *     responses:
  *       200:
  *         description: Signed in
@@ -139,13 +140,11 @@ router.post('/register', registerLimiter, v.register, validate, ctrl.register);
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
  *             example: { success: false, message: 'Incorrect email/phone or password', code: INVALID_CREDENTIALS }
  *       403:
- *         description: ACCOUNT_BLOCKED or WRONG_APP
+ *         description: ACCOUNT_BLOCKED
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
- *             examples:
- *               blocked: { value: { success: false, message: 'Your account has been blocked. Please contact support.', code: ACCOUNT_BLOCKED } }
- *               wrongApp: { value: { success: false, message: 'This is a partner account. Please sign in with the Art Crew Partner app.', code: WRONG_APP } }
+ *             example: { success: false, message: 'Your account has been blocked. Please contact support.', code: ACCOUNT_BLOCKED }
  *       422: { $ref: '#/components/responses/ValidationError' }
  *       429: { $ref: '#/components/responses/TooManyRequests' }
  *       500: { $ref: '#/components/responses/ServerError' }
