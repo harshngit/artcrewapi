@@ -18,26 +18,17 @@ const listForUser = async (userId) => {
 };
 
 const findForUser = async (userId, id, db = pool) => {
-  const { rows } = await db.query(
-    `SELECT ${COLUMNS} ${FROM} WHERE a.id = $1 AND a.user_id = $2 AND a.deleted_at IS NULL`,
-    [id, userId]
-  );
+  const { rows } = await db.query(`SELECT ${COLUMNS} ${FROM} WHERE a.id = $1 AND a.user_id = $2 AND a.deleted_at IS NULL`, [id, userId]);
   return rows[0] || null;
 };
 
 const countForUser = async (userId, db = pool) => {
-  const { rows } = await db.query(
-    'SELECT COUNT(*)::int AS n FROM user_addresses WHERE user_id = $1 AND deleted_at IS NULL',
-    [userId]
-  );
+  const { rows } = await db.query('SELECT COUNT(*)::int AS n FROM user_addresses WHERE user_id = $1 AND deleted_at IS NULL', [userId]);
   return rows[0].n;
 };
 
 const clearDefault = (userId, db = pool) =>
-  db.query(
-    'UPDATE user_addresses SET is_default = FALSE WHERE user_id = $1 AND is_default AND deleted_at IS NULL',
-    [userId]
-  );
+  db.query('UPDATE user_addresses SET is_default = FALSE WHERE user_id = $1 AND is_default AND deleted_at IS NULL', [userId]);
 
 const create = async (userId, data, db = pool) => {
   const columns = FIELDS.filter((f) => data[f] !== undefined);

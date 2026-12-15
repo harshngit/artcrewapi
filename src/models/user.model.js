@@ -11,25 +11,33 @@ const PUBLIC_COLUMNS = `
 const FROM = 'FROM users u LEFT JOIN cities c ON c.id = u.city_id';
 
 const UPDATABLE = [
-  'name', 'phone', 'email', 'password_hash', 'role', 'status', 'profile_image', 'language',
-  'city_id', 'is_phone_verified', 'is_email_verified', 'google_id', 'apple_id', 'last_login_at',
+  'name',
+  'phone',
+  'email',
+  'password_hash',
+  'role',
+  'status',
+  'profile_image',
+  'language',
+  'city_id',
+  'is_phone_verified',
+  'is_email_verified',
+  'google_id',
+  'apple_id',
+  'last_login_at',
 ];
 
 const findById = async (id, { includeDeleted = false } = {}, db = pool) => {
-  const { rows } = await db.query(
-    `SELECT ${PUBLIC_COLUMNS} ${FROM} WHERE u.id = $1 ${includeDeleted ? '' : 'AND u.deleted_at IS NULL'}`,
-    [id]
-  );
+  const { rows } = await db.query(`SELECT ${PUBLIC_COLUMNS} ${FROM} WHERE u.id = $1 ${includeDeleted ? '' : 'AND u.deleted_at IS NULL'}`, [
+    id,
+  ]);
   return rows[0] || null;
 };
 
 // Live (non-deleted) account matching one unique column.
 const findBy = async (column, value, db = pool) => {
   if (!['phone', 'email', 'google_id', 'apple_id'].includes(column)) throw new Error(`bad column ${column}`);
-  const { rows } = await db.query(
-    `SELECT ${PUBLIC_COLUMNS} ${FROM} WHERE u.${column} = $1 AND u.deleted_at IS NULL`,
-    [value]
-  );
+  const { rows } = await db.query(`SELECT ${PUBLIC_COLUMNS} ${FROM} WHERE u.${column} = $1 AND u.deleted_at IS NULL`, [value]);
   return rows[0] || null;
 };
 
@@ -46,10 +54,9 @@ const findStaffByEmailWithPassword = async (email) => {
 // App password login (any role): live account + its hash, looked up by phone or email.
 const findWithPasswordBy = async (column, value) => {
   if (!['phone', 'email'].includes(column)) throw new Error(`bad column ${column}`);
-  const { rows } = await pool.query(
-    `SELECT ${PUBLIC_COLUMNS}, u.password_hash ${FROM} WHERE u.${column} = $1 AND u.deleted_at IS NULL`,
-    [value]
-  );
+  const { rows } = await pool.query(`SELECT ${PUBLIC_COLUMNS}, u.password_hash ${FROM} WHERE u.${column} = $1 AND u.deleted_at IS NULL`, [
+    value,
+  ]);
   return rows[0] || null;
 };
 
@@ -59,16 +66,26 @@ const getPasswordHash = async (id) => {
 };
 
 const create = async (data, db = pool) => {
-  const columns = ['name', 'phone', 'email', 'password_hash', 'role', 'status', 'profile_image', 'language',
-    'city_id', 'is_phone_verified', 'is_email_verified', 'google_id', 'apple_id', 'auth_provider']
-    .filter((col) => data[col] !== undefined);
+  const columns = [
+    'name',
+    'phone',
+    'email',
+    'password_hash',
+    'role',
+    'status',
+    'profile_image',
+    'language',
+    'city_id',
+    'is_phone_verified',
+    'is_email_verified',
+    'google_id',
+    'apple_id',
+    'auth_provider',
+  ].filter((col) => data[col] !== undefined);
   const values = columns.map((col) => data[col]);
   const placeholders = columns.map((_, i) => `$${i + 1}`);
 
-  const { rows } = await db.query(
-    `INSERT INTO users (${columns.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id`,
-    values
-  );
+  const { rows } = await db.query(`INSERT INTO users (${columns.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id`, values);
   return findById(rows[0].id, {}, db);
 };
 
@@ -77,19 +94,13 @@ const update = async (id, fields, db = pool) => {
   const columns = UPDATABLE.filter((col) => fields[col] !== undefined);
   if (columns.length) {
     const sets = columns.map((col, i) => `${col} = $${i + 2}`);
-    await db.query(
-      `UPDATE users SET ${sets.join(', ')} WHERE id = $1 AND deleted_at IS NULL`,
-      [id, ...columns.map((col) => fields[col])]
-    );
+    await db.query(`UPDATE users SET ${sets.join(', ')} WHERE id = $1 AND deleted_at IS NULL`, [id, ...columns.map((col) => fields[col])]);
   }
   return findById(id, {}, db);
 };
 
 const softDelete = async (id, db = pool) => {
-  await db.query(
-    `UPDATE users SET status = 'deleted', deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
-    [id]
-  );
+  await db.query(`UPDATE users SET status = 'deleted', deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, [id]);
 };
 
 const list = async ({ role, status, cityId, q, includeDeleted, limit, offset }) => {

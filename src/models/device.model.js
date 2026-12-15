@@ -15,14 +15,12 @@ const upsert = async ({ userId, sessionId, fcmToken, platform, app, deviceName }
   return rows[0];
 };
 
-const deleteBySession = (sessionId, db = pool) =>
-  db.query('DELETE FROM devices WHERE session_id = $1', [sessionId]);
+const deleteBySession = (sessionId, db = pool) => db.query('DELETE FROM devices WHERE session_id = $1', [sessionId]);
 
 const deleteByToken = (userId, fcmToken, db = pool) =>
   db.query('DELETE FROM devices WHERE user_id = $1 AND fcm_token = $2', [userId, fcmToken]);
 
-const deleteAllForUser = (userId, db = pool) =>
-  db.query('DELETE FROM devices WHERE user_id = $1', [userId]);
+const deleteAllForUser = (userId, db = pool) => db.query('DELETE FROM devices WHERE user_id = $1', [userId]);
 
 // Push tokens of every device except the one tied to `keepSessionId`.
 const deleteOthersForUser = (userId, keepSessionId, db = pool) =>

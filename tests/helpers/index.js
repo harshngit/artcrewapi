@@ -46,16 +46,18 @@ const createUser = async (role = 'customer', overrides = {}) => {
 
   let partner = null;
   if (role === 'vendor_owner') {
-    const { rows } = await pool.query(
-      `INSERT INTO partners (user_id, type, city_id)
+    const { rows } = await pool
+      .query(
+        `INSERT INTO partners (user_id, type, city_id)
        VALUES ($1, $2, (SELECT id FROM cities WHERE slug = 'ludhiana'))
        RETURNING id, type, status`,
-      [user.id, partnerType]
-    ).catch((err) => {
-      // partners table arrives with migration 003; tolerate its absence for foundation-only runs.
-      if (err.code === '42P01') return { rows: [null] };
-      throw err;
-    });
+        [user.id, partnerType]
+      )
+      .catch((err) => {
+        // partners table arrives with migration 003; tolerate its absence for foundation-only runs.
+        if (err.code === '42P01') return { rows: [null] };
+        throw err;
+      });
     partner = rows[0];
   }
   return { user, password, partner };

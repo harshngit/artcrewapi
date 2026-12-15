@@ -24,7 +24,10 @@ const APP_LABEL = { customer: 'customer', vendor: 'vendor', admin: 'admin' };
 const assertCanUseApp = (user, app) => {
   if (user.status === 'blocked') throw new AppError(403, 'Your account has been blocked. Please contact support.');
   if (!APP_ROLES[app].includes(user.role)) {
-    throw new AppError(403, `This account is registered as a ${user.role.replace('_', ' ')} and cannot sign in to the ${APP_LABEL[app]} app`);
+    throw new AppError(
+      403,
+      `This account is registered as a ${user.role.replace('_', ' ')} and cannot sign in to the ${APP_LABEL[app]} app`
+    );
   }
 };
 
@@ -107,8 +110,7 @@ const logout = async ({ userId, sessionId, allDevices }) => {
 
 // ─────────────────────────── OTP ───────────────────────────
 
-const hashOtp = (identifier, otp) =>
-  crypto.createHmac('sha256', env.otp.secret).update(`${identifier}:${otp}`).digest('hex');
+const hashOtp = (identifier, otp) => crypto.createHmac('sha256', env.otp.secret).update(`${identifier}:${otp}`).digest('hex');
 
 const sendOtp = async ({ identifier, channel, ip }) => {
   const stats = await OtpModel.recentStats(identifier);

@@ -231,7 +231,11 @@ const responses = {
   },
   BadRequest: errorResponse('Bad request', 'Nothing to update', 'BAD_REQUEST'),
   Unauthorized: errorResponse('Missing, invalid or expired access token / session', 'Access token expired', 'TOKEN_EXPIRED'),
-  Forbidden: errorResponse('Not allowed for this role, or account blocked', 'You do not have permission to perform this action', 'FORBIDDEN'),
+  Forbidden: errorResponse(
+    'Not allowed for this role, or account blocked',
+    'You do not have permission to perform this action',
+    'FORBIDDEN'
+  ),
   NotFound: errorResponse('Not found (also returned by endpoints disabled by a feature flag)', 'Not found', 'NOT_FOUND'),
   Conflict: errorResponse('Duplicate value', 'This email is already registered', 'EMAIL_TAKEN'),
   TooManyRequests: errorResponse('Rate limit or cooldown hit', 'Too many requests — please try again later', 'RATE_LIMITED', {

@@ -67,7 +67,14 @@ const deleteMe = async (req, res) => {
     await SessionModel.revokeAllForUser(req.user.id, db);
     await DeviceModel.deleteAllForUser(req.user.id, db);
     await audit(
-      { actorId: req.user.id, action: 'user.self_deleted', entity: 'user', entityId: req.user.id, meta: { reason: req.body.reason || null }, ip: req.ip },
+      {
+        actorId: req.user.id,
+        action: 'user.self_deleted',
+        entity: 'user',
+        entityId: req.user.id,
+        meta: { reason: req.body.reason || null },
+        ip: req.ip,
+      },
       db
     );
   });
@@ -83,7 +90,20 @@ const listSessions = async (req, res) => {
 
 // ─────────────────────────── Addresses ───────────────────────────
 
-const ADDRESS_FIELDS = ['label', 'line1', 'line2', 'landmark', 'area', 'city_id', 'city_name', 'state', 'pincode', 'lat', 'lng', 'is_default'];
+const ADDRESS_FIELDS = [
+  'label',
+  'line1',
+  'line2',
+  'landmark',
+  'area',
+  'city_id',
+  'city_name',
+  'state',
+  'pincode',
+  'lat',
+  'lng',
+  'is_default',
+];
 
 // GET /me/addresses
 const listAddresses = async (req, res) => {

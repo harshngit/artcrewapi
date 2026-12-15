@@ -139,7 +139,10 @@ const forgotPassword = async ({ identifierType, identifier, ip }) => {
     const elapsed = (Date.now() - new Date(stats.last_sent_at).getTime()) / 1000;
     if (elapsed < env.reset.resendSeconds) {
       const retryAfter = Math.ceil(env.reset.resendSeconds - elapsed);
-      throw new AppError(429, `Please wait ${retryAfter}s before requesting another code`, { code: 'RATE_LIMITED', retry_after: retryAfter });
+      throw new AppError(429, `Please wait ${retryAfter}s before requesting another code`, {
+        code: 'RATE_LIMITED',
+        retry_after: retryAfter,
+      });
     }
   }
   if (stats.sent_last_hour >= env.reset.maxPerHour) {

@@ -15,24 +15,28 @@ const phoneOrEmail = [
   }),
   body('phone')
     .optional({ values: 'falsy' })
-    .custom((v) => !!normalizePhone(v)).withMessage('Invalid phone number')
+    .custom((v) => !!normalizePhone(v))
+    .withMessage('Invalid phone number')
     .customSanitizer(normalizePhone),
-  body('email')
-    .optional({ values: 'falsy' })
-    .isEmail().withMessage('Invalid email address')
-    .customSanitizer(normalizeEmail),
+  body('email').optional({ values: 'falsy' }).isEmail().withMessage('Invalid email address').customSanitizer(normalizeEmail),
 ];
 
 // Optional device info sent at login so the session and push token are registered together.
 const deviceFields = [
-  body('platform').optional().isIn(PLATFORMS).withMessage(`platform must be one of ${PLATFORMS.join(', ')}`),
+  body('platform')
+    .optional()
+    .isIn(PLATFORMS)
+    .withMessage(`platform must be one of ${PLATFORMS.join(', ')}`),
   body('device_name').optional().isString().isLength({ max: 120 }),
   body('fcm_token').optional().isString().isLength({ min: 10, max: 4096 }),
 ];
 
 const signupProfileFields = [
   body('name').optional().isString().trim().isLength({ min: 1, max: 120 }),
-  body('language').optional().isIn(LANGUAGES).withMessage(`language must be one of ${LANGUAGES.join(', ')}`),
+  body('language')
+    .optional()
+    .isIn(LANGUAGES)
+    .withMessage(`language must be one of ${LANGUAGES.join(', ')}`),
   body('city_id').optional().isUUID().withMessage('city_id must be a UUID'),
 ];
 
@@ -40,7 +44,11 @@ const sendOtp = [...phoneOrEmail];
 
 const verifyOtp = [
   ...phoneOrEmail,
-  body('otp').isString().trim().matches(/^\d{6}$/).withMessage('OTP must be 6 digits'),
+  body('otp')
+    .isString()
+    .trim()
+    .matches(/^\d{6}$/)
+    .withMessage('OTP must be 6 digits'),
   body('app').isIn(['customer', 'vendor']).withMessage("app must be 'customer' or 'vendor'"),
   ...signupProfileFields,
   ...deviceFields,
@@ -104,8 +112,21 @@ const identifierRule = body('identifier')
   .customSanitizer((v) => (v.includes('@') ? normalizeEmail(v) : normalizePhone(v)));
 
 const register = [
-  body('name').isString().withMessage('Name is required').bail().trim().isLength({ min: 2, max: 80 }).withMessage('Name must be 2–80 characters'),
-  body('email').isString().withMessage('Email is required').bail().trim().isEmail().withMessage('Invalid email address').customSanitizer(normalizeEmail),
+  body('name')
+    .isString()
+    .withMessage('Name is required')
+    .bail()
+    .trim()
+    .isLength({ min: 2, max: 80 })
+    .withMessage('Name must be 2–80 characters'),
+  body('email')
+    .isString()
+    .withMessage('Email is required')
+    .bail()
+    .trim()
+    .isEmail()
+    .withMessage('Invalid email address')
+    .customSanitizer(normalizeEmail),
   body('phone')
     .exists({ values: 'falsy' })
     .withMessage('Phone number is required')
@@ -137,7 +158,11 @@ const forgotPassword = [identifierRule];
 
 const resetPassword = [
   identifierRule,
-  body('code').isString().trim().matches(/^\d{6}$/).withMessage('Code must be 6 digits'),
+  body('code')
+    .isString()
+    .trim()
+    .matches(/^\d{6}$/)
+    .withMessage('Code must be 6 digits'),
   passwordRule('new_password'),
   confirmRule('confirm_password', 'new_password'),
 ];

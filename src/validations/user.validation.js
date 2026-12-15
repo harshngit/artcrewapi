@@ -7,15 +7,17 @@ const STAFF_ROLES = ['admin', 'support', 'finance'];
 
 const idParam = (name = 'id') => param(name).isUUID().withMessage(`${name} must be a UUID`);
 
-const nullableUrl = (field) =>
-  body(field).optional({ values: 'null' }).isURL().withMessage(`${field} must be a URL`);
+const nullableUrl = (field) => body(field).optional({ values: 'null' }).isURL().withMessage(`${field} must be a URL`);
 
 // ── /me ──
 const updateMe = [
   body('name').optional().isString().trim().isLength({ min: 1, max: 120 }),
   body('email').optional().isEmail().withMessage('Invalid email address').customSanitizer(normalizeEmail),
   nullableUrl('profile_image'),
-  body('language').optional().isIn(LANGUAGES).withMessage(`language must be one of ${LANGUAGES.join(', ')}`),
+  body('language')
+    .optional()
+    .isIn(LANGUAGES)
+    .withMessage(`language must be one of ${LANGUAGES.join(', ')}`),
   body('city_id').optional({ values: 'null' }).isUUID().withMessage('city_id must be a UUID'),
   body('phone').not().exists().withMessage('Phone number cannot be changed here'),
   body('role').not().exists().withMessage('Role cannot be changed'),
@@ -39,7 +41,10 @@ const addressFields = (isCreate) => [
   body('city_id').optional({ values: 'null' }).isUUID().withMessage('city_id must be a UUID'),
   body('city_name').optional({ values: 'null' }).isString().isLength({ max: 100 }),
   body('state').optional({ values: 'null' }).isString().isLength({ max: 100 }),
-  body('pincode').optional({ values: 'null' }).matches(/^\d{6}$/).withMessage('pincode must be 6 digits'),
+  body('pincode')
+    .optional({ values: 'null' })
+    .matches(/^\d{6}$/)
+    .withMessage('pincode must be 6 digits'),
   body('lat').optional({ values: 'null' }).isFloat({ min: -90, max: 90 }).toFloat(),
   body('lng').optional({ values: 'null' }).isFloat({ min: -180, max: 180 }).toFloat(),
   body('is_default').optional().isBoolean().toBoolean(),
@@ -67,24 +72,35 @@ const updatePreferences = [
 // ── /me/devices ──
 const registerDevice = [
   body('fcm_token').isString().isLength({ min: 10, max: 4096 }).withMessage('fcm_token is required'),
-  body('platform').isIn(PLATFORMS).withMessage(`platform must be one of ${PLATFORMS.join(', ')}`),
+  body('platform')
+    .isIn(PLATFORMS)
+    .withMessage(`platform must be one of ${PLATFORMS.join(', ')}`),
   body('device_name').optional().isString().isLength({ max: 120 }),
 ];
 const removeDevice = [body('fcm_token').isString().notEmpty().withMessage('fcm_token is required')];
 
 // ── /admin/users ──
 const adminCreateUser = [
-  body('role').isIn(ROLES).withMessage(`role must be one of ${ROLES.join(', ')}`),
+  body('role')
+    .isIn(ROLES)
+    .withMessage(`role must be one of ${ROLES.join(', ')}`),
   body('name').isString().trim().isLength({ min: 1, max: 120 }).withMessage('name is required'),
-  body('phone').optional({ values: 'falsy' })
-    .custom((v) => !!normalizePhone(v)).withMessage('Invalid phone number')
+  body('phone')
+    .optional({ values: 'falsy' })
+    .custom((v) => !!normalizePhone(v))
+    .withMessage('Invalid phone number')
     .customSanitizer(normalizePhone),
   body('email').optional({ values: 'falsy' }).isEmail().withMessage('Invalid email address').customSanitizer(normalizeEmail),
   body('password').if(body('role').isIn(STAFF_ROLES)).exists().withMessage('password is required for staff accounts'),
-  body('password').optional().isString()
-    .isLength({ min: 8, max: 72 }).withMessage('Password must be 8–72 characters')
-    .matches(/[A-Za-z]/).withMessage('Password must contain a letter')
-    .matches(/\d/).withMessage('Password must contain a number'),
+  body('password')
+    .optional()
+    .isString()
+    .isLength({ min: 8, max: 72 })
+    .withMessage('Password must be 8–72 characters')
+    .matches(/[A-Za-z]/)
+    .withMessage('Password must contain a letter')
+    .matches(/\d/)
+    .withMessage('Password must contain a number'),
   body('email').if(body('role').isIn(STAFF_ROLES)).exists({ values: 'falsy' }).withMessage('email is required for staff accounts'),
   body().custom((b) => {
     if (!b.phone && !b.email) throw new Error('Provide phone or email');
@@ -96,17 +112,27 @@ const adminCreateUser = [
 
 const adminUpdateUser = [
   idParam(),
-  body('role').optional().isIn(ROLES).withMessage(`role must be one of ${ROLES.join(', ')}`),
+  body('role')
+    .optional()
+    .isIn(ROLES)
+    .withMessage(`role must be one of ${ROLES.join(', ')}`),
   body('status').optional().isIn(['active', 'blocked']).withMessage("status must be 'active' or 'blocked'"),
   body('name').optional().isString().trim().isLength({ min: 1, max: 120 }),
-  body('phone').optional({ values: 'null' })
-    .custom((v) => !!normalizePhone(v)).withMessage('Invalid phone number')
+  body('phone')
+    .optional({ values: 'null' })
+    .custom((v) => !!normalizePhone(v))
+    .withMessage('Invalid phone number')
     .customSanitizer(normalizePhone),
   body('email').optional({ values: 'null' }).isEmail().withMessage('Invalid email address').customSanitizer(normalizeEmail),
-  body('password').optional().isString()
-    .isLength({ min: 8, max: 72 }).withMessage('Password must be 8–72 characters')
-    .matches(/[A-Za-z]/).withMessage('Password must contain a letter')
-    .matches(/\d/).withMessage('Password must contain a number'),
+  body('password')
+    .optional()
+    .isString()
+    .isLength({ min: 8, max: 72 })
+    .withMessage('Password must be 8–72 characters')
+    .matches(/[A-Za-z]/)
+    .withMessage('Password must contain a letter')
+    .matches(/\d/)
+    .withMessage('Password must contain a number'),
   nullableUrl('profile_image'),
   body('language').optional().isIn(LANGUAGES),
   body('city_id').optional({ values: 'null' }).isUUID(),

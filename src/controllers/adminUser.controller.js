@@ -106,9 +106,10 @@ const updateUser = async (req, res) => {
     const updated = await UserModel.update(target.id, fields, db);
 
     // Blocking, a role change or a password reset ends every existing session.
-    const endSessions = (fields.status === 'blocked' && target.status !== 'blocked')
-      || (fields.role && fields.role !== target.role)
-      || !!fields.password_hash;
+    const endSessions =
+      (fields.status === 'blocked' && target.status !== 'blocked') ||
+      (fields.role && fields.role !== target.role) ||
+      !!fields.password_hash;
     if (endSessions) {
       await SessionModel.revokeAllForUser(target.id, db);
       await DeviceModel.deleteAllForUser(target.id, db);

@@ -35,19 +35,13 @@ const findLatestActive = async (identifier, purpose = 'login') => {
 };
 
 const incrementAttempts = async (id, db = pool) => {
-  const { rows } = await db.query(
-    'UPDATE otp_requests SET attempts = attempts + 1 WHERE id = $1 RETURNING attempts',
-    [id]
-  );
+  const { rows } = await db.query('UPDATE otp_requests SET attempts = attempts + 1 WHERE id = $1 RETURNING attempts', [id]);
   return rows[0].attempts;
 };
 
 // Conditional update so two concurrent verifies can't both consume the same OTP.
 const consume = async (id, db = pool) => {
-  const { rowCount } = await db.query(
-    'UPDATE otp_requests SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL',
-    [id]
-  );
+  const { rowCount } = await db.query('UPDATE otp_requests SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL', [id]);
   return rowCount === 1;
 };
 

@@ -33,7 +33,21 @@ describe('POST /auth/register', () => {
       is_phone_verified: false,
     });
     expect(Object.keys(user).sort()).toEqual(
-      ['city_id', 'city_name', 'created_at', 'email', 'id', 'is_email_verified', 'is_phone_verified', 'language', 'name', 'phone', 'profile_image', 'role', 'status'].sort()
+      [
+        'city_id',
+        'city_name',
+        'created_at',
+        'email',
+        'id',
+        'is_email_verified',
+        'is_phone_verified',
+        'language',
+        'name',
+        'phone',
+        'profile_image',
+        'role',
+        'status',
+      ].sort()
     );
     expect(partner).toBeNull();
     expect(tokens).toMatchObject({ token_type: 'Bearer', expires_in: expect.any(Number) });
@@ -144,9 +158,13 @@ describe('POST /auth/login', () => {
   });
 
   test('by email (any case)', async () => {
-    const res = await api
-      .post('/auth/login')
-      .send({ identifier: customer.user.email.toUpperCase(), password: DEFAULT_PASSWORD, app: 'customer', platform: 'android', fcm_token: `fcm-${Date.now()}-abcdef` });
+    const res = await api.post('/auth/login').send({
+      identifier: customer.user.email.toUpperCase(),
+      password: DEFAULT_PASSWORD,
+      app: 'customer',
+      platform: 'android',
+      fcm_token: `fcm-${Date.now()}-abcdef`,
+    });
     expect(res.status).toBe(200);
     expect(res.body.data.user.id).toBe(customer.user.id);
     expect(res.body.data.partner).toBeNull();
@@ -339,11 +357,16 @@ describe('password reset', () => {
   test('expired code → INVALID_RESET_CODE', async () => {
     const { user } = await createUser('customer');
     const forgot = await api.post('/auth/password/forgot').send({ identifier: user.email });
-    await pool.query("UPDATE otp_requests SET expires_at = NOW() - INTERVAL '1 second' WHERE id = $1", [(await latestReset(user.email)).id]);
+    await pool.query("UPDATE otp_requests SET expires_at = NOW() - INTERVAL '1 second' WHERE id = $1", [
+      (await latestReset(user.email)).id,
+    ]);
 
-    const res = await api
-      .post('/auth/password/reset')
-      .send({ identifier: user.email, code: forgot.body.data.dev_reset_code, new_password: 'BrandNew123', confirm_password: 'BrandNew123' });
+    const res = await api.post('/auth/password/reset').send({
+      identifier: user.email,
+      code: forgot.body.data.dev_reset_code,
+      new_password: 'BrandNew123',
+      confirm_password: 'BrandNew123',
+    });
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('INVALID_RESET_CODE');
   });
