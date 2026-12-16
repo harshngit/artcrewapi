@@ -30,6 +30,9 @@ const s3Client = () => {
       endpoint: c.endpoint,
       forcePathStyle: !!c.endpoint,
       credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
+      // Newer SDKs otherwise put a CRC32 of the EMPTY presign-time body (x-amz-checksum-crc32=AAAAAA==) into
+      // pre-signed PUT URLs, which S3 may compare against the real upload. Only add checksums when S3 requires them.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
     });
   }
   return s3;
