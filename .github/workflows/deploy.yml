@@ -1,7 +1,7 @@
-# CI + auto-deploy.
-#   Pull request → main : lint, format check, tests.
-#   Push to main         : the same checks, then deploy to the VPS over SSH (only if every check passed).
-#   Actions tab → "Run workflow" re-runs checks + deploy by hand.
+# CI + manual deploy.
+#   Push / pull request → main : lint, format check, tests. No deploy.
+#   Actions tab → "CI & Deploy" → "Run workflow" (branch main): the same checks, then deploy to the VPS over SSH
+#   (only if every check passed).
 #
 # Required repo secrets (Settings → Secrets and variables → Actions):
 #   VPS_HOST     server IP or hostname
@@ -30,7 +30,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        # Same official image via AWS's public mirror: Docker Hub rate-limits anonymous pulls (429) on shared runners.
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: artcrew
           POSTGRES_PASSWORD: artcrew_ci
@@ -62,7 +63,7 @@ jobs:
   deploy:
     name: Deploy to VPS
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
