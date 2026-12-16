@@ -106,11 +106,14 @@ router.post('/', authenticate, v.createUpload, validate, ctrl.createUpload);
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
  *             example: { success: false, message: 'File is too large', code: FILE_TOO_LARGE }
  *       422:
- *         description: INVALID_IMAGE
+ *         description: |
+ *           INVALID_IMAGE — the bytes are not the declared type. `detected_type` says what the file really is
+ *           (null if it is no allowed image). Typical cause: the type was guessed from the file name, e.g. image_picker
+ *           re-encodes to JPEG but keeps the ".png" name. Detect the type from the file's first bytes instead.
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
- *             example: { success: false, message: 'File is not a valid image of the declared type', code: INVALID_IMAGE }
+ *             example: { success: false, message: 'Declared image/png but the file is a JPEG. Send content_type image/jpeg.', code: INVALID_IMAGE, declared_type: image/png, detected_type: image/jpeg }
  *       500: { $ref: '#/components/responses/ServerError' }
  */
 router.put('/local/:key', express.raw({ type: () => true, limit: env.storage.maxUploadBytes + 1024 }), ctrl.putLocal);

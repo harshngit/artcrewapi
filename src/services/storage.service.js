@@ -71,22 +71,29 @@ const createUpload = async ({ kind, contentType, sizeBytes }) => {
   };
 };
 
-// First bytes of each allowed format, so only real images are stored and served.
-const looksLike = (buf, contentType) => {
-  if (buf.length < 12) return false;
-  switch (contentType) {
-    case 'image/jpeg':
-      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
-    case 'image/png':
-      return buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    case 'image/webp':
-      return buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP';
-    case 'image/heic':
-      return buf.subarray(4, 8).toString('latin1') === 'ftyp';
-    default:
-      return false;
-  }
+const LABELS = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/heic': 'HEIC' };
+
+// The real image type from the file's first bytes (its signature), or null when it is none of the allowed types.
+// Only real images are stored and served, whatever the file name or declared type says.
+const detectType = (buf) => {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  if (buf.subarray(4, 8).toString('latin1') === 'ftyp') return 'image/heic';
+  return null;
 };
+
+// 422 INVALID_IMAGE naming what the file really is, e.g. "Declared image/png but the file is a JPEG",
+// so a client that guesses the type from the file name (see image_picker's re-encoded "scaled_x.png") is obvious.
+const typeMismatch = (declared, detected) =>
+  new AppError(
+    422,
+    detected
+      ? `Declared ${declared} but the file is a ${LABELS[detected]}. Send content_type ${detected}.`
+      : `Declared ${declared} but the file is not a JPEG, PNG, WebP or HEIC image`,
+    { code: 'INVALID_IMAGE', declared_type: declared, detected_type: detected }
+  );
 
 // Handles PUT /uploads/local/:key (local driver only). Throws AppError on any problem.
 const saveLocal = async ({ key, expires, sig, contentType, body }) => {
@@ -101,7 +108,8 @@ const saveLocal = async ({ key, expires, sig, contentType, body }) => {
 
   if (!Buffer.isBuffer(body) || !body.length) throw new AppError(400, 'Empty upload', { code: 'BAD_REQUEST' });
   if (body.length > env.storage.maxUploadBytes) throw new AppError(413, 'File is too large', { code: 'FILE_TOO_LARGE' });
-  if (!looksLike(body, contentType)) throw new AppError(422, 'File is not a valid image of the declared type', { code: 'INVALID_IMAGE' });
+  const detected = detectType(body);
+  if (detected !== contentType) throw typeMismatch(contentType, detected);
 
   await fs.mkdir(env.storage.localDir, { recursive: true });
   try {
@@ -113,4 +121,4 @@ const saveLocal = async ({ key, expires, sig, contentType, body }) => {
   return { key, file_url: `${env.publicBaseUrl}/files/${key}`, size_bytes: body.length };
 };
 
-module.exports = { createUpload, saveLocal, KINDS, TYPES, URL_TTL_SECONDS };
+module.exports = { createUpload, saveLocal, detectType, KINDS, TYPES, URL_TTL_SECONDS };

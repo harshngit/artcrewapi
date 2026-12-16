@@ -38,6 +38,12 @@ const schemas = {
       code: { type: 'string', example: 'BAD_REQUEST', description: 'Machine-readable; branch on this' },
       retry_after: { type: 'integer', description: 'Seconds to wait (rate limits / cooldowns only)' },
       attempts_left: { type: 'integer', description: 'Remaining code attempts (OTP only)' },
+      declared_type: { type: 'string', description: 'INVALID_IMAGE only: the content type the upload was signed for' },
+      detected_type: {
+        type: 'string',
+        nullable: true,
+        description: 'INVALID_IMAGE only: what the file bytes really are (null = not an allowed image)',
+      },
     },
   },
   ValidationErrorResponse: {

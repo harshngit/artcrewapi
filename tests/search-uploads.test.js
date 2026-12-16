@@ -155,7 +155,26 @@ describe('uploads (local driver)', () => {
       .set('Content-Type', 'image/png')
       .send(Buffer.from('<html>not an image</html>'));
     expect(res.status).toBe(422);
-    expect(res.body.code).toBe('INVALID_IMAGE');
+    expect(res.body).toMatchObject({ code: 'INVALID_IMAGE', declared_type: 'image/png', detected_type: null });
+  });
+
+  // The image_picker bug: a re-encoded JPEG saved as "scaled_5505.png", declared as image/png by its name.
+  test('JPEG bytes declared as PNG → 422 naming the real type', async () => {
+    const t = (await api.post('/uploads').set(headers).send({ kind: 'profile', content_type: 'image/png', size_bytes: JPEG.length })).body
+      .data;
+    const res = await api.raw().put(localPath(t.upload_url)).set('Content-Type', 'image/png').send(JPEG);
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({
+      code: 'INVALID_IMAGE',
+      message: 'Declared image/png but the file is a JPEG. Send content_type image/jpeg.',
+      declared_type: 'image/png',
+      detected_type: 'image/jpeg',
+    });
+
+    // Declaring the real type works
+    const ok = (await api.post('/uploads').set(headers).send({ kind: 'profile', content_type: 'image/jpeg', size_bytes: JPEG.length })).body
+      .data;
+    expect((await api.raw().put(localPath(ok.upload_url)).set('Content-Type', 'image/jpeg').send(JPEG)).status).toBe(200);
   });
 
   test('too large, bad type, or no token', async () => {

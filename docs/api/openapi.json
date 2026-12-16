@@ -128,6 +128,15 @@
           "attempts_left": {
             "type": "integer",
             "description": "Remaining code attempts (OTP only)"
+          },
+          "declared_type": {
+            "type": "string",
+            "description": "INVALID_IMAGE only: the content type the upload was signed for"
+          },
+          "detected_type": {
+            "type": "string",
+            "nullable": true,
+            "description": "INVALID_IMAGE only: what the file bytes really are (null = not an allowed image)"
           }
         }
       },
@@ -3071,7 +3080,7 @@
             }
           },
           "422": {
-            "description": "INVALID_IMAGE",
+            "description": "INVALID_IMAGE — the bytes are not the declared type. `detected_type` says what the file really is\n(null if it is no allowed image). Typical cause: the type was guessed from the file name, e.g. image_picker\nre-encodes to JPEG but keeps the \".png\" name. Detect the type from the file's first bytes instead.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -3079,8 +3088,10 @@
                 },
                 "example": {
                   "success": false,
-                  "message": "File is not a valid image of the declared type",
-                  "code": "INVALID_IMAGE"
+                  "message": "Declared image/png but the file is a JPEG. Send content_type image/jpeg.",
+                  "code": "INVALID_IMAGE",
+                  "declared_type": "image/png",
+                  "detected_type": "image/jpeg"
                 }
               }
             }
