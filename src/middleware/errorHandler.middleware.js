@@ -9,6 +9,7 @@ const notFound = (req, res) => {
 const UNIQUE_CONFLICTS = {
   uq_users_email: { code: 'EMAIL_TAKEN', message: 'This email is already registered' },
   uq_users_phone: { code: 'PHONE_TAKEN', message: 'This phone number is already registered' },
+  uq_partners_handle: { code: 'HANDLE_TAKEN', message: 'This Instagram handle is already used by another partner' },
 };
 
 // eslint-disable-next-line no-unused-vars
@@ -20,6 +21,9 @@ const errorHandler = (err, req, res, next) => {
   // Malformed JSON body
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, message: 'Invalid JSON body', code: 'BAD_REQUEST' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ success: false, message: 'Request body is too large', code: 'FILE_TOO_LARGE' });
   }
 
   // Postgres constraint errors that slipped past validation

@@ -1,16 +1,21 @@
-const { api, pool, createUser, loginSession, uniqueEmail, uniquePhone, DEFAULT_PASSWORD } = require('./helpers');
+const { api, pool, createUser, loginSession, uniqueEmail, uniquePhone, phoneToken, DEFAULT_PASSWORD } = require('./helpers');
 
 const PASSWORD = 'Ludhiana2026';
 
-const registerBody = (over = {}) => ({
-  name: 'Harpreet Kaur',
-  email: uniqueEmail('reg'),
-  phone: uniquePhone(),
-  password: PASSWORD,
-  confirm_password: PASSWORD,
-  role: 'customer',
-  ...over,
-});
+// A valid sign-up body, including a phone verification token for the final phone (pass verification_token to override).
+const registerBody = (over = {}) => {
+  const body = {
+    name: 'Harpreet Kaur',
+    email: uniqueEmail('reg'),
+    phone: uniquePhone(),
+    password: PASSWORD,
+    confirm_password: PASSWORD,
+    role: 'customer',
+    ...over,
+  };
+  if (!('verification_token' in over)) body.verification_token = phoneToken(body.phone);
+  return body;
+};
 
 const fieldsOf = (res) => (res.body.errors || []).map((e) => e.field);
 
@@ -30,10 +35,11 @@ describe('POST /auth/register', () => {
       role: 'customer',
       status: 'active',
       is_email_verified: false,
-      is_phone_verified: false,
+      is_phone_verified: true,
     });
     expect(Object.keys(user).sort()).toEqual(
       [
+        'area',
         'city_id',
         'city_name',
         'created_at',
@@ -486,16 +492,10 @@ describe('POST /me/password', () => {
   });
 });
 
-// ─────────────────────────── Feature flags ───────────────────────────
+// ─────────────────────────── Removed endpoints ───────────────────────────
 
-describe('feature flags (off by default)', () => {
-  test.each([
-    ['/auth/otp/send', { phone: '9876543210' }],
-    ['/auth/otp/verify', { phone: '9876543210', otp: '123456', app: 'customer' }],
-    ['/auth/social', { provider: 'google', id_token: 'x', app: 'customer' }],
-  ])('%s → 404', async (path, body) => {
-    const res = await api.post(path).send(body);
-    expect(res.status).toBe(404);
-    expect(res.body.code).toBe('NOT_FOUND');
-  });
+test('the old OTP-login / social endpoint is gone', async () => {
+  const res = await api.post('/auth/social').send({ provider: 'google', id_token: 'x', app: 'customer' });
+  expect(res.status).toBe(404);
+  expect(res.body.code).toBe('NOT_FOUND');
 });

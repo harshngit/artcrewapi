@@ -1,6 +1,8 @@
 // Shared by globalSetup (parent process) and setupFiles (each test file):
 // points the app at TEST_DATABASE_URL and gives it throwaway secrets, before any src/ module loads.
 const crypto = require('crypto');
+const os = require('os');
+const path = require('path');
 
 require('dotenv').config({ quiet: true });
 
@@ -24,13 +26,16 @@ const applyTestEnv = () => {
   process.env.TEST_OTP_SECRET = process.env.OTP_SECRET;
   // Deterministic test behaviour regardless of the developer's .env.
   process.env.BCRYPT_ROUNDS = '4';
-  process.env.AUTH_OTP_LOGIN_ENABLED = 'false';
-  process.env.AUTH_SOCIAL_ENABLED = 'false';
+  process.env.SIGNUP_PHONE_OTP_REQUIRED = 'true';
   process.env.RESET_CODE_DEV_MODE = 'true';
   process.env.OTP_DEV_MODE = 'true';
   process.env.SWAGGER_ENABLED = 'true';
-  for (const k of ['MSG91_AUTH_KEY', 'SMTP_HOST', 'GOOGLE_CLIENT_IDS', 'APPLE_CLIENT_IDS', 'CORS_ORIGINS', 'ADMIN_PASSWORD'])
-    process.env[k] = '';
+  process.env.PUBLIC_BASE_URL = 'http://test.local';
+  process.env.STORAGE_DRIVER = 'local';
+  process.env.UPLOAD_DIR = process.env.TEST_UPLOAD_DIR || path.join(os.tmpdir(), 'artcrew-test-uploads');
+  process.env.TEST_UPLOAD_DIR = process.env.UPLOAD_DIR;
+  process.env.UPLOAD_MAX_MB = '1';
+  for (const k of ['MSG91_AUTH_KEY', 'SMTP_HOST', 'GOOGLE_CLIENT_IDS', 'CORS_ORIGINS', 'ADMIN_PASSWORD']) process.env[k] = '';
 };
 
 module.exports = { applyTestEnv };

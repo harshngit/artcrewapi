@@ -65,6 +65,25 @@ if (env.swagger.enabled) {
   app.get('/api/docs', (req, res) => res.redirect(301, '/api-docs'));
 }
 
+// ─── Uploaded images (STORAGE_DRIVER=local). Before helmet: images must load cross-origin.
+// File names are random and never reused, so they can be cached forever.
+if (env.storage.driver === 'local') {
+  app.use(
+    '/files',
+    express.static(env.storage.localDir, {
+      index: false,
+      dotfiles: 'deny',
+      immutable: true,
+      maxAge: '365d',
+      setHeaders: (res) => {
+        res.set('X-Content-Type-Options', 'nosniff');
+        res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.set('Content-Security-Policy', "default-src 'none'");
+      },
+    })
+  );
+}
+
 app.use(helmet());
 app.use(
   cors({

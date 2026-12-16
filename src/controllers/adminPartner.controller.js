@@ -1,0 +1,78 @@
+// Admin review of partner profiles. Full KYC review (documents) arrives in Phase 4.
+const { withTransaction } = require('../config/db');
+const AppError = require('../utils/AppError');
+const audit = require('../utils/audit');
+const { successResponse } = require('../utils/response');
+const { getPagination, paginationMeta } = require('../utils/pagination');
+const PartnerModel = require('../models/partner.model');
+const UserModel = require('../models/user.model');
+const PartnerService = require('../services/partner.service');
+
+// GET /admin/partners?status=&type=&q=&page=&limit=
+const list = async (req, res) => {
+  const pg = getPagination(req.query);
+  const { partners, total } = await PartnerModel.adminList({
+    status: req.query.status,
+    type: req.query.type,
+    q: req.query.q ? String(req.query.q).trim() : undefined,
+    limit: pg.limit,
+    offset: pg.offset,
+  });
+  return successResponse(res, 200, 'Partners fetched', partners, paginationMeta(pg, total));
+};
+
+const ownerView = async (partner) => {
+  const [detail, owner] = await Promise.all([
+    PartnerService.buildDetail(partner, { owner: true }),
+    UserModel.findById(partner.user_id, { includeDeleted: true }),
+  ]);
+  return {
+    ...detail,
+    verified: partner.verified,
+    owner: owner && {
+      id: owner.id,
+      name: owner.name,
+      email: owner.email,
+      phone: owner.phone,
+      status: owner.status,
+      is_phone_verified: owner.is_phone_verified,
+    },
+  };
+};
+
+// GET /admin/partners/:id
+const getOne = async (req, res) => {
+  const partner = await PartnerModel.findById(req.params.id);
+  if (!partner) throw new AppError(404, 'Partner not found', { code: 'NOT_FOUND' });
+  return successResponse(res, 200, 'Partner fetched', await ownerView(partner));
+};
+
+// PATCH /admin/partners/:id — approve (status live + verified), suspend, send back to draft.
+const update = async (req, res) => {
+  const partner = await PartnerModel.findById(req.params.id);
+  if (!partner) throw new AppError(404, 'Partner not found', { code: 'NOT_FOUND' });
+  const { status, verified, reason } = req.body;
+
+  const updated = await withTransaction(async (db) => {
+    const row = await PartnerModel.setStatus(partner.id, { status, verified }, db);
+    await audit(
+      {
+        actorId: req.user.id,
+        action: 'admin.partner_updated',
+        entity: 'partner',
+        entityId: partner.id,
+        meta: {
+          ...(status !== undefined ? { status: { from: partner.status, to: status } } : {}),
+          ...(verified !== undefined ? { verified: { from: partner.verified, to: verified } } : {}),
+          reason: reason || null,
+        },
+        ip: req.ip,
+      },
+      db
+    );
+    return row;
+  });
+  return successResponse(res, 200, 'Partner updated', await ownerView(updated));
+};
+
+module.exports = { list, getOne, update };

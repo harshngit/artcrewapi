@@ -2,6 +2,7 @@ const { withTransaction } = require('../config/db');
 const UserModel = require('../models/user.model');
 const PartnerModel = require('../models/partner.model');
 const PasswordService = require('../services/password.service');
+const PhoneVerification = require('../services/phoneVerification.service');
 const { publicUser, publicPartner } = require('../utils/serializers');
 const SessionModel = require('../models/session.model');
 const DeviceModel = require('../models/device.model');
@@ -31,9 +32,9 @@ const getMe = async (req, res) => {
   return successResponse(res, 200, 'Profile fetched', await withPartner(user));
 };
 
-// PATCH /me — name, email, profile_image, language, city_id
+// PATCH /me — name, email, profile_image, language, area, city_id
 const updateMe = async (req, res) => {
-  const fields = pick(req.body, ['name', 'email', 'profile_image', 'language', 'city_id']);
+  const fields = pick(req.body, ['name', 'email', 'profile_image', 'language', 'area', 'city_id']);
   if (!Object.keys(fields).length) throw new AppError(400, 'Nothing to update');
 
   const current = await UserModel.findById(req.user.id);
@@ -79,6 +80,32 @@ const deleteMe = async (req, res) => {
     );
   });
   return successResponse(res, 200, 'Your account has been deleted');
+};
+
+// POST /me/phone — set or change the phone after verifying it (POST /auth/otp/send + /auth/otp/verify).
+// Google sign-ups use this to add the phone needed before their first booking.
+const setPhone = async (req, res) => {
+  const { phone, verification_token: token } = req.body;
+  PhoneVerification.assertVerified(token, phone);
+  await PhoneVerification.assertPhoneFree(phone, req.user.id);
+
+  const current = await UserModel.findById(req.user.id);
+  const user = await withTransaction(async (db) => {
+    const updated = await UserModel.update(req.user.id, { phone, is_phone_verified: true, phone_verified_at: new Date() }, db);
+    await audit(
+      {
+        actorId: req.user.id,
+        action: 'user.phone_verified',
+        entity: 'user',
+        entityId: req.user.id,
+        meta: { changed: current.phone !== phone },
+        ip: req.ip,
+      },
+      db
+    );
+    return updated;
+  });
+  return successResponse(res, 200, 'Phone number verified', await withPartner(user));
 };
 
 // GET /me/sessions — devices currently logged in.
@@ -202,6 +229,7 @@ const removeDevice = async (req, res) => {
 module.exports = {
   getMe,
   updateMe,
+  setPhone,
   changePassword,
   deleteMe,
   listSessions,

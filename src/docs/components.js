@@ -80,6 +80,7 @@ const schemas = {
       status: { type: 'string', enum: ['active', 'blocked', 'deleted'], example: 'active' },
       profile_image: { type: 'string', nullable: true, example: null },
       language: { type: 'string', enum: ['en', 'hi', 'pa'], example: 'en' },
+      area: { type: 'string', nullable: true, example: 'Model Town' },
       city_id: { ...uuid(), nullable: true },
       city_name: { type: 'string', nullable: true, example: 'Ludhiana' },
       is_email_verified: { type: 'boolean', example: false },
@@ -220,6 +221,410 @@ const schemas = {
       updated_at: dateTime,
     },
   },
+
+  // ── Phase 1: phone verification ──
+  OtpSent: {
+    type: 'object',
+    properties: {
+      expires_in: { type: 'integer', example: 300, description: 'Seconds the code is valid' },
+      resend_after: { type: 'integer', example: 30, description: 'Seconds before "Resend" may be enabled' },
+      dev_otp: { type: 'string', example: '482913', description: 'Development only (OTP_DEV_MODE=true); never in production' },
+    },
+  },
+  PhoneVerified: {
+    type: 'object',
+    properties: {
+      verification_token: {
+        type: 'string',
+        example: 'eyJhbGciOiJIUzI1NiIs...',
+        description: 'Send to POST /auth/register or POST /me/phone',
+      },
+      expires_in: { type: 'integer', example: 900, description: 'Seconds the token stays valid' },
+    },
+  },
+  GoogleAuthResult: {
+    allOf: [
+      { $ref: '#/components/schemas/AuthResult' },
+      { type: 'object', properties: { is_new_user: { type: 'boolean', example: true } } },
+    ],
+  },
+
+  // ── Phase 2: catalogue ──
+  Deliverable: {
+    type: 'object',
+    required: ['count', 'label'],
+    properties: { count: { type: 'integer', example: 150 }, label: { type: 'string', example: 'edited photos' } },
+  },
+  Part: {
+    type: 'object',
+    description: 'An event inside a package (Haldi, Mehendi, Sangeet, Reception).',
+    properties: {
+      id: uuid(),
+      name: { type: 'string', example: 'Haldi' },
+      price: { type: 'integer', example: 15000, description: 'Whole rupees' },
+      duration: { type: 'string', nullable: true, example: '3 hours' },
+      deliverables: { type: 'array', items: { $ref: '#/components/schemas/Deliverable' } },
+      inclusions: { type: 'array', items: { type: 'string' }, example: ['Candid photography'] },
+    },
+  },
+  PartInput: {
+    type: 'object',
+    required: ['name', 'price'],
+    properties: {
+      name: { type: 'string', example: 'Haldi' },
+      price: { type: 'integer', example: 15000 },
+      duration: { type: 'string', nullable: true, example: '3 hours' },
+      deliverables: { type: 'array', items: { $ref: '#/components/schemas/Deliverable' } },
+      inclusions: { type: 'array', items: { type: 'string' } },
+    },
+  },
+  Package: {
+    type: 'object',
+    properties: {
+      id: uuid('5d7e9f10-2a3b-4c5d-8e9f-0a1b2c3d4e5f'),
+      name: { type: 'string', example: 'Wedding Functions' },
+      occasion: { type: 'string', nullable: true, example: 'Wedding' },
+      price: {
+        type: 'integer',
+        example: 45000,
+        description: 'Sum of `parts` when there are any, otherwise the fixed price. Whole rupees.',
+      },
+      duration: { type: 'string', nullable: true, example: '2 days' },
+      deliverables: { type: 'array', items: { $ref: '#/components/schemas/Deliverable' } },
+      inclusions: { type: 'array', items: { type: 'string' }, example: ['Drone', 'Same-day teaser'] },
+      bonuses: { type: 'array', items: { type: 'string' }, example: ['Free pre-wedding reel'] },
+      parts: { type: 'array', items: { $ref: '#/components/schemas/Part' } },
+      fixed_price: { type: 'integer', nullable: true, description: 'Owner only' },
+      active: { type: 'boolean', description: 'Owner only' },
+      sort_order: { type: 'integer', description: 'Owner only' },
+      updated_at: { ...dateTime, description: 'Owner only' },
+    },
+  },
+  PackageInput: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', minLength: 2, maxLength: 120, example: 'Wedding Functions' },
+      occasion: { type: 'string', nullable: true, example: 'Wedding' },
+      price: {
+        type: 'integer',
+        nullable: true,
+        example: 40000,
+        description: 'Fixed price; required when there are no `parts`, ignored otherwise',
+      },
+      duration: { type: 'string', nullable: true, example: '2 days' },
+      deliverables: { type: 'array', maxItems: 20, items: { $ref: '#/components/schemas/Deliverable' } },
+      inclusions: { type: 'array', maxItems: 30, items: { type: 'string' } },
+      bonuses: { type: 'array', maxItems: 30, items: { type: 'string' } },
+      active: { type: 'boolean', default: true },
+      sort_order: { type: 'integer', minimum: 0, maximum: 1000 },
+      parts: {
+        type: 'array',
+        maxItems: 20,
+        items: { $ref: '#/components/schemas/PartInput' },
+        description: 'Replaces every event when sent',
+      },
+    },
+  },
+  Addon: {
+    type: 'object',
+    properties: {
+      id: uuid(),
+      name: { type: 'string', example: 'Extra LED lights' },
+      description: { type: 'string', nullable: true, example: 'Two 200W panels' },
+      price: { type: 'integer', example: 1500 },
+      kind: { type: 'string', enum: ['lighting', 'props', 'wallpaper', 'other'], example: 'lighting' },
+      active: { type: 'boolean', description: 'Owner only' },
+      sort_order: { type: 'integer', description: 'Owner only' },
+      updated_at: { ...dateTime, description: 'Owner only' },
+    },
+  },
+  AddonInput: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', minLength: 2, maxLength: 120, example: 'Extra LED lights' },
+      description: { type: 'string', nullable: true, maxLength: 500 },
+      price: { type: 'integer', minimum: 0, example: 1500 },
+      kind: { type: 'string', enum: ['lighting', 'props', 'wallpaper', 'other'], default: 'other' },
+      active: { type: 'boolean', default: true },
+      sort_order: { type: 'integer', minimum: 0, maximum: 1000 },
+    },
+  },
+
+  // ── Phase 2: partners ──
+  PartnerCard: {
+    type: 'object',
+    description:
+      'A partner in lists, search results and favourites. `type` freelancer = "Freelancer" (photographer / videographer) in the app.',
+    properties: {
+      id: uuid('8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f'),
+      type: { type: 'string', enum: ['studio', 'freelancer', 'creator'], example: 'freelancer' },
+      name: { type: 'string', example: 'Gurpreet Clicks' },
+      tagline: { type: 'string', nullable: true, example: 'Candid weddings across Punjab' },
+      area: { type: 'string', nullable: true, example: 'Model Town' },
+      rating: { type: 'number', example: 4.8 },
+      review_count: { type: 'integer', example: 37 },
+      starting_price: {
+        type: 'integer',
+        nullable: true,
+        example: 25000,
+        description: 'Cheapest active package, else day rate; hourly rate for studios',
+      },
+      day_rate: { type: 'integer', nullable: true, example: 25000 },
+      hourly_rate: { type: 'integer', nullable: true, example: 1200, description: 'Studios' },
+      min_hours: { type: 'integer', nullable: true, example: 2, description: 'Studios' },
+      cover: { type: 'string', nullable: true, example: 'https://api.artcrew.in/files/cover-1b2c.jpg' },
+      avatar: { type: 'string', nullable: true },
+      specialties: { type: 'array', items: { type: 'string' }, example: ['Wedding', 'Pre-wedding'] },
+      verified: { type: 'boolean', example: true },
+      experience_years: { type: 'integer', nullable: true, example: 6 },
+      shoots_done: { type: 'integer', example: 120 },
+      response_time: { type: 'string', nullable: true, example: 'within 1 hour' },
+      handle: { type: 'string', nullable: true, example: 'ludhiana.eats', description: 'Creators' },
+      followers: { type: 'integer', nullable: true, example: 48000, description: 'Creators' },
+      distance_km: { type: 'number', nullable: true, example: 3.2, description: 'Search with lat/lng only' },
+    },
+  },
+  PartnerDetail: {
+    allOf: [
+      { $ref: '#/components/schemas/PartnerCard' },
+      {
+        type: 'object',
+        properties: {
+          bio: { type: 'string', nullable: true },
+          address: { type: 'string', nullable: true, example: '22 Ferozepur Road' },
+          lat: { type: 'number', nullable: true, example: 30.9009 },
+          lng: { type: 'number', nullable: true, example: 75.8573 },
+          owner_name: { type: 'string', nullable: true, description: 'Studios' },
+          size_sqft: { type: 'integer', nullable: true, description: 'Studios' },
+          sets: { type: 'integer', nullable: true, description: 'Studios' },
+          capacity: { type: 'integer', nullable: true, description: 'Studios' },
+          portfolio: { type: 'array', items: { type: 'string' }, description: 'Image URLs in display order' },
+          amenities: { type: 'array', items: { type: 'string' }, example: ['AC', 'Makeup room'] },
+          equipment: { type: 'array', items: { type: 'string' }, example: ['Profoto B10'] },
+          niches: { type: 'array', items: { type: 'string' }, example: ['Food', 'Lifestyle'] },
+          studio_types: { type: 'array', items: { type: 'string' }, example: ['Product', 'Fashion'] },
+          work_days: { type: 'array', items: { type: 'integer' }, example: [1, 2, 3, 4, 5, 6], description: '1 = Monday … 7 = Sunday' },
+          open_hour: { type: 'integer', nullable: true, example: 9 },
+          close_hour: { type: 'integer', nullable: true, example: 20 },
+          packages: { type: 'array', items: { $ref: '#/components/schemas/Package' } },
+          addons: { type: 'array', items: { $ref: '#/components/schemas/Addon' } },
+          reviews: { type: 'array', items: { type: 'object' }, description: 'Filled once Reviews ship (Phase 3); empty for now' },
+        },
+      },
+    ],
+  },
+  PartnerOwn: {
+    description: "The partner's own profile (partner app). Includes inactive packages / add-ons and what is missing before submit.",
+    allOf: [
+      { $ref: '#/components/schemas/PartnerDetail' },
+      {
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['draft', 'pending_kyc', 'live', 'suspended'], example: 'draft' },
+          search_keywords: { type: 'array', items: { type: 'string' } },
+          submitted_at: { ...dateTime, nullable: true },
+          live_at: { ...dateTime, nullable: true },
+          created_at: dateTime,
+          updated_at: dateTime,
+          checklist: {
+            type: 'object',
+            properties: {
+              ready: { type: 'boolean', example: false },
+              missing: {
+                type: 'array',
+                items: { type: 'object', properties: { field: { type: 'string' }, message: { type: 'string' } } },
+                example: [{ field: 'portfolio', message: 'Add at least 3 photos' }],
+              },
+            },
+          },
+        },
+      },
+    ],
+  },
+  PartnerProfileInput: {
+    type: 'object',
+    description:
+      'Send only what changes. Lists (specialties, portfolio, ...) replace the whole list. Type-only fields are rejected for other types.',
+    properties: {
+      display_name: { type: 'string', minLength: 2, maxLength: 120, example: 'Gurpreet Clicks' },
+      tagline: { type: 'string', nullable: true, maxLength: 160 },
+      bio: { type: 'string', nullable: true, maxLength: 2000 },
+      area: { type: 'string', minLength: 2, maxLength: 120, example: 'Model Town' },
+      address: { type: 'string', nullable: true, maxLength: 300 },
+      lat: { type: 'number', nullable: true },
+      lng: { type: 'number', nullable: true },
+      experience_years: { type: 'integer', nullable: true, minimum: 0, maximum: 80 },
+      day_rate: { type: 'integer', nullable: true, example: 25000 },
+      specialties: { type: 'array', maxItems: 30, items: { type: 'string' }, example: ['Wedding', 'Kids'] },
+      search_keywords: { type: 'array', maxItems: 50, items: { type: 'string' }, description: 'Extra words to be found by' },
+      cover_url: { type: 'string', format: 'uri', nullable: true },
+      avatar_url: { type: 'string', format: 'uri', nullable: true },
+      portfolio: {
+        type: 'array',
+        maxItems: 30,
+        items: { type: 'string', format: 'uri' },
+        description: 'Studios: first photo is the cover in lists',
+      },
+      owner_name: { type: 'string', nullable: true, description: 'Studio only' },
+      hourly_rate: { type: 'integer', nullable: true, description: 'Studio only' },
+      min_hours: { type: 'integer', nullable: true, minimum: 1, maximum: 24, description: 'Studio only' },
+      size_sqft: { type: 'integer', nullable: true, description: 'Studio only' },
+      sets: { type: 'integer', nullable: true, description: 'Studio only' },
+      capacity: { type: 'integer', nullable: true, description: 'Studio only' },
+      amenities: { type: 'array', items: { type: 'string' }, description: 'Studio only' },
+      equipment: { type: 'array', items: { type: 'string' }, description: 'Studio only' },
+      studio_types: { type: 'array', items: { type: 'string' }, description: 'Studio only' },
+      handle: { type: 'string', nullable: true, example: 'ludhiana.eats', description: 'Creator only; Instagram username, @ optional' },
+      followers: { type: 'integer', nullable: true, description: 'Creator only' },
+      niches: { type: 'array', items: { type: 'string' }, description: 'Creator only' },
+    },
+  },
+  Schedule: {
+    type: 'object',
+    required: ['work_days', 'open_hour', 'close_hour'],
+    properties: {
+      work_days: {
+        type: 'array',
+        items: { type: 'integer', minimum: 1, maximum: 7 },
+        example: [1, 2, 3, 4, 5, 6],
+        description: '1 = Monday … 7 = Sunday',
+      },
+      open_hour: { type: 'integer', minimum: 0, maximum: 23, example: 9 },
+      close_hour: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 24,
+        example: 20,
+        description: 'Exclusive: 20 means the last slot is 19:00–20:00',
+      },
+    },
+  },
+  BlockedDay: {
+    type: 'object',
+    properties: {
+      date: { type: 'string', format: 'date', example: '2027-01-14' },
+      reason: { type: 'string', nullable: true, example: 'Lohri' },
+    },
+  },
+  Availability: {
+    type: 'object',
+    properties: {
+      partner_id: uuid(),
+      type: { type: 'string', enum: ['studio', 'freelancer', 'creator'] },
+      booking_unit: { type: 'string', enum: ['hour', 'day'], description: 'Studios are booked by the hour, others by the day' },
+      open_hour: { type: 'integer', nullable: true, example: 9 },
+      close_hour: { type: 'integer', nullable: true, example: 20 },
+      min_hours: { type: 'integer', nullable: true, example: 2, description: 'Studios' },
+      from: { type: 'string', format: 'date' },
+      to: { type: 'string', format: 'date' },
+      days: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            date: { type: 'string', format: 'date', example: '2027-01-15' },
+            available: { type: 'boolean', example: true },
+            reason: { type: 'string', nullable: true, enum: ['past', 'not_working', 'blocked', 'booked', null], example: null },
+            busy_hours: {
+              type: 'array',
+              items: { type: 'integer' },
+              example: [9, 10],
+              description: 'Studios: hours (start of slot) that cannot be booked',
+            },
+          },
+        },
+      },
+    },
+  },
+  PackageHit: {
+    allOf: [
+      { $ref: '#/components/schemas/Package' },
+      {
+        type: 'object',
+        properties: {
+          matched_part: {
+            allOf: [{ $ref: '#/components/schemas/Part' }],
+            nullable: true,
+            description: 'The event that matched (e.g. "Haldi"), if any',
+          },
+          display_price: { type: 'integer', example: 15000, description: 'Price of the matched event, else of the package' },
+          partner: {
+            type: 'object',
+            properties: {
+              id: uuid(),
+              type: { type: 'string' },
+              name: { type: 'string' },
+              area: { type: 'string', nullable: true },
+              rating: { type: 'number' },
+              cover: { type: 'string', nullable: true },
+              avatar: { type: 'string', nullable: true },
+              verified: { type: 'boolean' },
+            },
+          },
+        },
+      },
+    ],
+  },
+  SearchResult: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', example: 'haldi photographer' },
+      terms: {
+        type: 'array',
+        items: { type: 'string' },
+        example: ['haldi'],
+        description: 'Words actually searched (stop / type words removed)',
+      },
+      group_order: {
+        type: 'array',
+        items: { type: 'string', enum: ['packages', 'studios', 'freelancers', 'creators'] },
+        example: ['freelancers', 'packages', 'studios', 'creators'],
+        description: 'Show the groups in this order',
+      },
+      packages: { type: 'array', items: { $ref: '#/components/schemas/PackageHit' } },
+      studios: { type: 'array', items: { $ref: '#/components/schemas/PartnerCard' } },
+      freelancers: { type: 'array', items: { $ref: '#/components/schemas/PartnerCard' } },
+      creators: { type: 'array', items: { $ref: '#/components/schemas/PartnerCard' } },
+    },
+  },
+  UploadTicket: {
+    type: 'object',
+    properties: {
+      upload_url: {
+        type: 'string',
+        example: 'https://api.artcrew.in/api/v1/uploads/local/portfolio-6f1c...jpg?expires=1767000000&sig=ab12...',
+      },
+      method: { type: 'string', example: 'PUT' },
+      headers: { type: 'object', additionalProperties: { type: 'string' }, example: { 'Content-Type': 'image/jpeg' } },
+      key: { type: 'string', example: 'portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg' },
+      file_url: { type: 'string', example: 'https://api.artcrew.in/files/portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg' },
+      expires_in: { type: 'integer', example: 900 },
+    },
+  },
+  AdminPartnerRow: {
+    type: 'object',
+    properties: {
+      id: uuid(),
+      type: { type: 'string', enum: ['studio', 'freelancer', 'creator'] },
+      status: { type: 'string', enum: ['draft', 'pending_kyc', 'live', 'suspended'] },
+      verified: { type: 'boolean' },
+      display_name: { type: 'string', nullable: true },
+      area: { type: 'string', nullable: true },
+      submitted_at: { ...dateTime, nullable: true },
+      live_at: { ...dateTime, nullable: true },
+      created_at: dateTime,
+      owner: {
+        type: 'object',
+        properties: {
+          id: uuid(),
+          name: { type: 'string' },
+          email: { type: 'string' },
+          phone: { type: 'string' },
+          status: { type: 'string' },
+        },
+      },
+    },
+  },
 };
 
 const responses = {
@@ -260,6 +665,8 @@ const responses = {
 
 const parameters = {
   IdParam: { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+  FromParam: { name: 'from', in: 'query', description: 'First day, YYYY-MM-DD (IST)', schema: { type: 'string', format: 'date' } },
+  ToParam: { name: 'to', in: 'query', description: 'Last day, YYYY-MM-DD (IST), inclusive', schema: { type: 'string', format: 'date' } },
   PageParam: { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
   LimitParam: { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
 };

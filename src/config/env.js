@@ -24,6 +24,8 @@ const nodeEnv = process.env.NODE_ENV || 'development';
 const isProd = nodeEnv === 'production';
 const isTest = nodeEnv === 'test';
 const port = int(process.env.PORT, 5000);
+// SMS can only be sent once an SMS provider (MSG91) is configured.
+const smsConfigured = !!(process.env.MSG91_AUTH_KEY && process.env.MSG91_OTP_TEMPLATE_ID);
 
 const env = {
   nodeEnv,
@@ -47,9 +49,30 @@ const env = {
 
   bcryptRounds: int(process.env.BCRYPT_ROUNDS, 12),
 
+  // Absolute URL of this server as clients reach it (no trailing slash). Used for locally stored file URLs.
+  publicBaseUrl: (process.env.PUBLIC_BASE_URL || `http://localhost:${port}`).replace(/\/+$/, ''),
+
+  sms: { configured: smsConfigured },
+
   auth: {
-    otpLoginEnabled: bool(process.env.AUTH_OTP_LOGIN_ENABLED, false),
-    socialEnabled: bool(process.env.AUTH_SOCIAL_ENABLED, false),
+    // Whether POST /auth/register requires a verification_token from POST /auth/otp/verify.
+    // Default: on exactly when SMS is configured. With no SMS provider, sign-up is email/phone + password and the
+    // phone stays unverified. Login (email or phone + password) works either way.
+    signupPhoneOtpRequired: bool(process.env.SIGNUP_PHONE_OTP_REQUIRED, smsConfigured),
+  },
+
+  storage: {
+    driver: process.env.STORAGE_DRIVER || 'local', // local | s3
+    localDir: path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '..', '..', 'uploads')),
+    maxUploadBytes: int(process.env.UPLOAD_MAX_MB, 10) * 1024 * 1024,
+    s3: {
+      bucket: process.env.S3_BUCKET,
+      region: process.env.S3_REGION || 'auto',
+      endpoint: process.env.S3_ENDPOINT || undefined, // set for Cloudflare R2 / MinIO
+      accessKeyId: process.env.S3_ACCESS_KEY_ID,
+      secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
+      publicBaseUrl: (process.env.S3_PUBLIC_BASE_URL || '').replace(/\/+$/, ''), // CDN / public bucket URL
+    },
   },
 
   otp: {
@@ -85,7 +108,6 @@ const env = {
   },
 
   google: { clientIds: list(process.env.GOOGLE_CLIENT_IDS) },
-  apple: { clientIds: list(process.env.APPLE_CLIENT_IDS) },
 
   corsOrigins: list(process.env.CORS_ORIGINS),
 };
@@ -126,6 +148,20 @@ const validateEnv = (e) => {
   }
   if (e.isProd && e.swagger.enabled && (!e.swagger.user || !e.swagger.password)) {
     throw new Error('SWAGGER_ENABLED in production requires SWAGGER_USER and SWAGGER_PASSWORD');
+  }
+  if (e.storage && !['local', 's3'].includes(e.storage.driver)) {
+    throw new Error("STORAGE_DRIVER must be 'local' or 's3'");
+  }
+  if (e.storage && e.storage.driver === 's3') {
+    const s3 = e.storage.s3;
+    const vars = {
+      bucket: 'S3_BUCKET',
+      accessKeyId: 'S3_ACCESS_KEY_ID',
+      secretAccessKey: 'S3_SECRET_ACCESS_KEY',
+      publicBaseUrl: 'S3_PUBLIC_BASE_URL',
+    };
+    const missing = Object.keys(vars).filter((k) => !s3[k]);
+    if (missing.length) throw new Error(`STORAGE_DRIVER=s3 needs ${missing.map((k) => vars[k]).join(', ')}`);
   }
 };
 

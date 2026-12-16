@@ -7,7 +7,7 @@
       "name": "Art Crew Dev Team",
       "email": "dev@artcrew.in"
     },
-    "description": "\nMarketplace API for Art Crew (Ludhiana): clients book studios, freelancers and content creators.\n\nEvery endpoint is under **`/api/v1`** and returns one JSON shape:\n\n```json\n{ \"success\": true,  \"message\": \"...\", \"data\": { }, \"meta\": { } }\n{ \"success\": false, \"message\": \"...\", \"code\": \"EMAIL_TAKEN\", \"errors\": [{ \"field\": \"...\", \"message\": \"...\" }] }\n```\n\n### Try it\n1. **POST /auth/register** (or **POST /auth/login**) and copy `data.tokens.access_token`.\n2. Click **Authorize** (top right), paste the token, then call any 🔒 endpoint. It stays saved across reloads.\n3. Staff: **POST /auth/admin/login** with the seeded admin.\n\n### Tokens\n- `access_token` lives ~15 min. On **401** call **POST /auth/refresh** once with the `refresh_token`; if that fails, log out.\n- Every refresh returns a **new** refresh token: always store the latest one.\n\n### Roles (`x-roles` on each operation)\n`customer` (client app), `vendor_owner` (partner app), `vendor_member`, `admin`, `support`, `finance` (admin panel). `public` = no token.\n\nRaw spec: [/api-docs.json](/api-docs.json) · committed copy: `docs/api/openapi.json`.\n"
+    "description": "\nMarketplace API for Art Crew (Ludhiana): clients book studios, freelancers and content creators.\n\nEvery endpoint is under **`/api/v1`** and returns one JSON shape:\n\n```json\n{ \"success\": true,  \"message\": \"...\", \"data\": { }, \"meta\": { } }\n{ \"success\": false, \"message\": \"...\", \"code\": \"EMAIL_TAKEN\", \"errors\": [{ \"field\": \"...\", \"message\": \"...\" }] }\n```\n\n### Try it\n1. Sign up: **POST /auth/otp/send** → **POST /auth/otp/verify** (dev returns `dev_otp`) → **POST /auth/register** with the\n   `verification_token`. Or **POST /auth/login**. Copy `data.tokens.access_token`.\n2. Click **Authorize** (top right), paste the token, then call any 🔒 endpoint. It stays saved across reloads.\n3. Staff: **POST /auth/admin/login** with the seeded admin.\n\n### Tokens\n- `access_token` lives ~15 min. On **401** call **POST /auth/refresh** once with the `refresh_token`; if that fails, log out.\n- Every refresh returns a **new** refresh token: always store the latest one.\n\n### Conventions\n- JSON fields are snake_case. Money is whole rupees (integers). Dates are `YYYY-MM-DD` and hours 0–24, both in IST.\n- Lists take `?page=&limit=` and return `meta: { page, limit, total, total_pages }`.\n- Partner types: `studio`, `freelancer` (the app's \"photographer\"), `creator`. Only `live` partners are public.\n\n### Roles (`x-roles` on each operation)\n`customer` (client app), `vendor_owner` (partner app), `vendor_member`, `admin`, `support`, `finance` (admin panel). `public` = no token.\n\nRaw spec: [/api-docs.json](/api-docs.json) · committed copy: `docs/api/openapi.json`.\n"
   },
   "servers": [
     {
@@ -20,11 +20,27 @@
   "tags": [
     {
       "name": "Auth",
-      "description": "Register, login, password reset, tokens (app users)"
+      "description": "Phone OTP, register, login, Google, password reset, tokens (app users)"
     },
     {
       "name": "Me",
-      "description": "Signed-in user: profile, password, sessions, addresses, preferences, push devices"
+      "description": "Signed-in user: profile, phone, password, sessions, addresses, preferences, push devices"
+    },
+    {
+      "name": "Partners",
+      "description": "Partner app: my profile, submit for review, schedule, days off"
+    },
+    {
+      "name": "Catalogue",
+      "description": "Partner app: packages (with events) and add-ons"
+    },
+    {
+      "name": "Discovery",
+      "description": "Client app: listings, partner profile, search, availability, favourites"
+    },
+    {
+      "name": "Uploads",
+      "description": "Pre-signed image uploads"
     },
     {
       "name": "Admin · Auth",
@@ -33,6 +49,10 @@
     {
       "name": "Admin · Users",
       "description": "User management (admin; support is read-only)"
+    },
+    {
+      "name": "Admin · Partners",
+      "description": "Partner review: approve, suspend, send back"
     }
   ],
   "security": [
@@ -218,6 +238,11 @@
               "pa"
             ],
             "example": "en"
+          },
+          "area": {
+            "type": "string",
+            "nullable": true,
+            "example": "Model Town"
           },
           "city_id": {
             "type": "string",
@@ -670,6 +695,1253 @@
             "example": "2026-12-15T10:30:00.000Z"
           }
         }
+      },
+      "OtpSent": {
+        "type": "object",
+        "properties": {
+          "expires_in": {
+            "type": "integer",
+            "example": 300,
+            "description": "Seconds the code is valid"
+          },
+          "resend_after": {
+            "type": "integer",
+            "example": 30,
+            "description": "Seconds before \"Resend\" may be enabled"
+          },
+          "dev_otp": {
+            "type": "string",
+            "example": "482913",
+            "description": "Development only (OTP_DEV_MODE=true); never in production"
+          }
+        }
+      },
+      "PhoneVerified": {
+        "type": "object",
+        "properties": {
+          "verification_token": {
+            "type": "string",
+            "example": "eyJhbGciOiJIUzI1NiIs...",
+            "description": "Send to POST /auth/register or POST /me/phone"
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 900,
+            "description": "Seconds the token stays valid"
+          }
+        }
+      },
+      "GoogleAuthResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AuthResult"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "is_new_user": {
+                "type": "boolean",
+                "example": true
+              }
+            }
+          }
+        ]
+      },
+      "Deliverable": {
+        "type": "object",
+        "required": [
+          "count",
+          "label"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "example": 150
+          },
+          "label": {
+            "type": "string",
+            "example": "edited photos"
+          }
+        }
+      },
+      "Part": {
+        "type": "object",
+        "description": "An event inside a package (Haldi, Mehendi, Sangeet, Reception).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Haldi"
+          },
+          "price": {
+            "type": "integer",
+            "example": 15000,
+            "description": "Whole rupees"
+          },
+          "duration": {
+            "type": "string",
+            "nullable": true,
+            "example": "3 hours"
+          },
+          "deliverables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Deliverable"
+            }
+          },
+          "inclusions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Candid photography"
+            ]
+          }
+        }
+      },
+      "PartInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "price"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Haldi"
+          },
+          "price": {
+            "type": "integer",
+            "example": 15000
+          },
+          "duration": {
+            "type": "string",
+            "nullable": true,
+            "example": "3 hours"
+          },
+          "deliverables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Deliverable"
+            }
+          },
+          "inclusions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Package": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "5d7e9f10-2a3b-4c5d-8e9f-0a1b2c3d4e5f"
+          },
+          "name": {
+            "type": "string",
+            "example": "Wedding Functions"
+          },
+          "occasion": {
+            "type": "string",
+            "nullable": true,
+            "example": "Wedding"
+          },
+          "price": {
+            "type": "integer",
+            "example": 45000,
+            "description": "Sum of `parts` when there are any, otherwise the fixed price. Whole rupees."
+          },
+          "duration": {
+            "type": "string",
+            "nullable": true,
+            "example": "2 days"
+          },
+          "deliverables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Deliverable"
+            }
+          },
+          "inclusions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Drone",
+              "Same-day teaser"
+            ]
+          },
+          "bonuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Free pre-wedding reel"
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Part"
+            }
+          },
+          "fixed_price": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Owner only"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Owner only"
+          },
+          "sort_order": {
+            "type": "integer",
+            "description": "Owner only"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "description": "Owner only"
+          }
+        }
+      },
+      "PackageInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "example": "Wedding Functions"
+          },
+          "occasion": {
+            "type": "string",
+            "nullable": true,
+            "example": "Wedding"
+          },
+          "price": {
+            "type": "integer",
+            "nullable": true,
+            "example": 40000,
+            "description": "Fixed price; required when there are no `parts`, ignored otherwise"
+          },
+          "duration": {
+            "type": "string",
+            "nullable": true,
+            "example": "2 days"
+          },
+          "deliverables": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/Deliverable"
+            }
+          },
+          "inclusions": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string"
+            }
+          },
+          "bonuses": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string"
+            }
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "parts": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/PartInput"
+            },
+            "description": "Replaces every event when sent"
+          }
+        }
+      },
+      "Addon": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Extra LED lights"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "Two 200W panels"
+          },
+          "price": {
+            "type": "integer",
+            "example": 1500
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "lighting",
+              "props",
+              "wallpaper",
+              "other"
+            ],
+            "example": "lighting"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Owner only"
+          },
+          "sort_order": {
+            "type": "integer",
+            "description": "Owner only"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "description": "Owner only"
+          }
+        }
+      },
+      "AddonInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "example": "Extra LED lights"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 1500
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "lighting",
+              "props",
+              "wallpaper",
+              "other"
+            ],
+            "default": "other"
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        }
+      },
+      "PartnerCard": {
+        "type": "object",
+        "description": "A partner in lists, search results and favourites. `type` freelancer = \"Freelancer\" (photographer / videographer) in the app.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "freelancer",
+              "creator"
+            ],
+            "example": "freelancer"
+          },
+          "name": {
+            "type": "string",
+            "example": "Gurpreet Clicks"
+          },
+          "tagline": {
+            "type": "string",
+            "nullable": true,
+            "example": "Candid weddings across Punjab"
+          },
+          "area": {
+            "type": "string",
+            "nullable": true,
+            "example": "Model Town"
+          },
+          "rating": {
+            "type": "number",
+            "example": 4.8
+          },
+          "review_count": {
+            "type": "integer",
+            "example": 37
+          },
+          "starting_price": {
+            "type": "integer",
+            "nullable": true,
+            "example": 25000,
+            "description": "Cheapest active package, else day rate; hourly rate for studios"
+          },
+          "day_rate": {
+            "type": "integer",
+            "nullable": true,
+            "example": 25000
+          },
+          "hourly_rate": {
+            "type": "integer",
+            "nullable": true,
+            "example": 1200,
+            "description": "Studios"
+          },
+          "min_hours": {
+            "type": "integer",
+            "nullable": true,
+            "example": 2,
+            "description": "Studios"
+          },
+          "cover": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://api.artcrew.in/files/cover-1b2c.jpg"
+          },
+          "avatar": {
+            "type": "string",
+            "nullable": true
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Wedding",
+              "Pre-wedding"
+            ]
+          },
+          "verified": {
+            "type": "boolean",
+            "example": true
+          },
+          "experience_years": {
+            "type": "integer",
+            "nullable": true,
+            "example": 6
+          },
+          "shoots_done": {
+            "type": "integer",
+            "example": 120
+          },
+          "response_time": {
+            "type": "string",
+            "nullable": true,
+            "example": "within 1 hour"
+          },
+          "handle": {
+            "type": "string",
+            "nullable": true,
+            "example": "ludhiana.eats",
+            "description": "Creators"
+          },
+          "followers": {
+            "type": "integer",
+            "nullable": true,
+            "example": 48000,
+            "description": "Creators"
+          },
+          "distance_km": {
+            "type": "number",
+            "nullable": true,
+            "example": 3.2,
+            "description": "Search with lat/lng only"
+          }
+        }
+      },
+      "PartnerDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PartnerCard"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bio": {
+                "type": "string",
+                "nullable": true
+              },
+              "address": {
+                "type": "string",
+                "nullable": true,
+                "example": "22 Ferozepur Road"
+              },
+              "lat": {
+                "type": "number",
+                "nullable": true,
+                "example": 30.9009
+              },
+              "lng": {
+                "type": "number",
+                "nullable": true,
+                "example": 75.8573
+              },
+              "owner_name": {
+                "type": "string",
+                "nullable": true,
+                "description": "Studios"
+              },
+              "size_sqft": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Studios"
+              },
+              "sets": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Studios"
+              },
+              "capacity": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Studios"
+              },
+              "portfolio": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Image URLs in display order"
+              },
+              "amenities": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "example": [
+                  "AC",
+                  "Makeup room"
+                ]
+              },
+              "equipment": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "example": [
+                  "Profoto B10"
+                ]
+              },
+              "niches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "example": [
+                  "Food",
+                  "Lifestyle"
+                ]
+              },
+              "studio_types": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "example": [
+                  "Product",
+                  "Fashion"
+                ]
+              },
+              "work_days": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "example": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6
+                ],
+                "description": "1 = Monday … 7 = Sunday"
+              },
+              "open_hour": {
+                "type": "integer",
+                "nullable": true,
+                "example": 9
+              },
+              "close_hour": {
+                "type": "integer",
+                "nullable": true,
+                "example": 20
+              },
+              "packages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Package"
+                }
+              },
+              "addons": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Addon"
+                }
+              },
+              "reviews": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                },
+                "description": "Filled once Reviews ship (Phase 3); empty for now"
+              }
+            }
+          }
+        ]
+      },
+      "PartnerOwn": {
+        "description": "The partner's own profile (partner app). Includes inactive packages / add-ons and what is missing before submit.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PartnerDetail"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "pending_kyc",
+                  "live",
+                  "suspended"
+                ],
+                "example": "draft"
+              },
+              "search_keywords": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "submitted_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-15T10:30:00.000Z",
+                "nullable": true
+              },
+              "live_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-15T10:30:00.000Z",
+                "nullable": true
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-15T10:30:00.000Z"
+              },
+              "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-15T10:30:00.000Z"
+              },
+              "checklist": {
+                "type": "object",
+                "properties": {
+                  "ready": {
+                    "type": "boolean",
+                    "example": false
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "example": [
+                      {
+                        "field": "portfolio",
+                        "message": "Add at least 3 photos"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PartnerProfileInput": {
+        "type": "object",
+        "description": "Send only what changes. Lists (specialties, portfolio, ...) replace the whole list. Type-only fields are rejected for other types.",
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "example": "Gurpreet Clicks"
+          },
+          "tagline": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 160
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "area": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "example": "Model Town"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          },
+          "lat": {
+            "type": "number",
+            "nullable": true
+          },
+          "lng": {
+            "type": "number",
+            "nullable": true
+          },
+          "experience_years": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 80
+          },
+          "day_rate": {
+            "type": "integer",
+            "nullable": true,
+            "example": 25000
+          },
+          "specialties": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Wedding",
+              "Kids"
+            ]
+          },
+          "search_keywords": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            },
+            "description": "Extra words to be found by"
+          },
+          "cover_url": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "portfolio": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Studios: first photo is the cover in lists"
+          },
+          "owner_name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Studio only"
+          },
+          "hourly_rate": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Studio only"
+          },
+          "min_hours": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 24,
+            "description": "Studio only"
+          },
+          "size_sqft": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Studio only"
+          },
+          "sets": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Studio only"
+          },
+          "capacity": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Studio only"
+          },
+          "amenities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Studio only"
+          },
+          "equipment": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Studio only"
+          },
+          "studio_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Studio only"
+          },
+          "handle": {
+            "type": "string",
+            "nullable": true,
+            "example": "ludhiana.eats",
+            "description": "Creator only; Instagram username, @ optional"
+          },
+          "followers": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Creator only"
+          },
+          "niches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Creator only"
+          }
+        }
+      },
+      "Schedule": {
+        "type": "object",
+        "required": [
+          "work_days",
+          "open_hour",
+          "close_hour"
+        ],
+        "properties": {
+          "work_days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            },
+            "example": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "description": "1 = Monday … 7 = Sunday"
+          },
+          "open_hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23,
+            "example": 9
+          },
+          "close_hour": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24,
+            "example": 20,
+            "description": "Exclusive: 20 means the last slot is 19:00–20:00"
+          }
+        }
+      },
+      "BlockedDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-01-14"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "example": "Lohri"
+          }
+        }
+      },
+      "Availability": {
+        "type": "object",
+        "properties": {
+          "partner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "freelancer",
+              "creator"
+            ]
+          },
+          "booking_unit": {
+            "type": "string",
+            "enum": [
+              "hour",
+              "day"
+            ],
+            "description": "Studios are booked by the hour, others by the day"
+          },
+          "open_hour": {
+            "type": "integer",
+            "nullable": true,
+            "example": 9
+          },
+          "close_hour": {
+            "type": "integer",
+            "nullable": true,
+            "example": 20
+          },
+          "min_hours": {
+            "type": "integer",
+            "nullable": true,
+            "example": 2,
+            "description": "Studios"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date",
+                  "example": "2027-01-15"
+                },
+                "available": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "reason": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    "past",
+                    "not_working",
+                    "blocked",
+                    "booked",
+                    null
+                  ],
+                  "example": null
+                },
+                "busy_hours": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "example": [
+                    9,
+                    10
+                  ],
+                  "description": "Studios: hours (start of slot) that cannot be booked"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PackageHit": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Package"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "matched_part": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Part"
+                  }
+                ],
+                "nullable": true,
+                "description": "The event that matched (e.g. \"Haldi\"), if any"
+              },
+              "display_price": {
+                "type": "integer",
+                "example": 15000,
+                "description": "Price of the matched event, else of the package"
+              },
+              "partner": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "area": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "rating": {
+                    "type": "number"
+                  },
+                  "cover": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "avatar": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "verified": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "SearchResult": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "example": "haldi photographer"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "haldi"
+            ],
+            "description": "Words actually searched (stop / type words removed)"
+          },
+          "group_order": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "packages",
+                "studios",
+                "freelancers",
+                "creators"
+              ]
+            },
+            "example": [
+              "freelancers",
+              "packages",
+              "studios",
+              "creators"
+            ],
+            "description": "Show the groups in this order"
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackageHit"
+            }
+          },
+          "studios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerCard"
+            }
+          },
+          "freelancers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerCard"
+            }
+          },
+          "creators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerCard"
+            }
+          }
+        }
+      },
+      "UploadTicket": {
+        "type": "object",
+        "properties": {
+          "upload_url": {
+            "type": "string",
+            "example": "https://api.artcrew.in/api/v1/uploads/local/portfolio-6f1c...jpg?expires=1767000000&sig=ab12..."
+          },
+          "method": {
+            "type": "string",
+            "example": "PUT"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "Content-Type": "image/jpeg"
+            }
+          },
+          "key": {
+            "type": "string",
+            "example": "portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg"
+          },
+          "file_url": {
+            "type": "string",
+            "example": "https://api.artcrew.in/files/portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg"
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 900
+          }
+        }
+      },
+      "AdminPartnerRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "freelancer",
+              "creator"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_kyc",
+              "live",
+              "suspended"
+            ]
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "area": {
+            "type": "string",
+            "nullable": true
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true
+          },
+          "live_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z"
+          },
+          "owner": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     },
     "responses": {
@@ -825,6 +2097,24 @@
           "format": "uuid"
         }
       },
+      "FromParam": {
+        "name": "from",
+        "in": "query",
+        "description": "First day, YYYY-MM-DD (IST)",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "ToParam": {
+        "name": "to",
+        "in": "query",
+        "description": "Last day, YYYY-MM-DD (IST), inclusive",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
       "PageParam": {
         "name": "page",
         "in": "query",
@@ -847,6 +2137,1858 @@
     }
   },
   "paths": {
+    "/uploads": {
+      "post": {
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Get a pre-signed URL to upload one image",
+        "description": "1. Call this with the file's type and size.\n2. `PUT` the raw file bytes to `upload_url` with the returned `headers` (Content-Type). No auth header on the PUT.\n3. Save `file_url` where it belongs: `portfolio` / `cover_url` / `avatar_url` on PATCH /partners/me,\n   or `profile_image` on PATCH /me.\n\nJPEG, PNG, WebP or HEIC, up to 10 MB (UPLOAD_MAX_MB). The URL expires in 15 minutes and works once.\n`kind`: `portfolio`, `cover`, `avatar` (partner images) or `profile` (user photo).\n",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "content_type",
+                  "size_bytes"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "portfolio",
+                      "cover",
+                      "avatar",
+                      "profile"
+                    ]
+                  },
+                  "content_type": {
+                    "type": "string",
+                    "enum": [
+                      "image/jpeg",
+                      "image/png",
+                      "image/webp",
+                      "image/heic"
+                    ]
+                  },
+                  "size_bytes": {
+                    "type": "integer",
+                    "example": 845120
+                  }
+                }
+              },
+              "example": {
+                "kind": "portfolio",
+                "content_type": "image/jpeg",
+                "size_bytes": 845120
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Upload URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/UploadTicket"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "description": "Validation or FILE_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Images can be at most 10 MB",
+                  "code": "FILE_TOO_LARGE",
+                  "errors": [
+                    {
+                      "field": "size_bytes",
+                      "message": "File is too large"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/uploads/local/{key}": {
+      "put": {
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Upload target for local storage (use the URL from POST /uploads)",
+        "description": "Do not build this URL yourself: PUT to the exact `upload_url` returned by **POST /uploads**. It only exists\nwhile the server stores files locally (STORAGE_DRIVER=local); with S3 / R2 the URL points to the bucket instead.\nThe body is the raw image; `Content-Type` must match what was requested. The file must really be that image type.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/heic": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Uploaded",
+                  "data": {
+                    "key": "portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg",
+                    "file_url": "https://api.artcrew.in/files/portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg",
+                    "size_bytes": 845120
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "description": "INVALID_UPLOAD_URL (wrong signature, expired, or Content-Type differs)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Upload link is invalid or has expired. Ask for a new one.",
+                  "code": "INVALID_UPLOAD_URL"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_UPLOADED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This upload link was already used",
+                  "code": "ALREADY_UPLOADED"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "FILE_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "File is too large",
+                  "code": "FILE_TOO_LARGE"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_IMAGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "File is not a valid image of the declared type",
+                  "code": "INVALID_IMAGE"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Search packages, studios, freelancers and creators",
+        "description": "What a client types (\"kids photographer\", \"haldi\", \"mehndi reels\", \"product studio\").\n\n- **Stop words** are ignored (near, me, best, shoot, photo, package, book, Ludhiana…).\n- **Type words** (studio, photographer, freelancer, videographer, creator, influencer, blogger) never filter;\n  they move their group to the front of `group_order`.\n- **Synonyms** expand each term (kids ⇄ child, toddler, baby, cake smash · mehendi ⇄ mehndi, henna ·\n  wedding ⇄ shaadi, anand karaj, reception · birthday ⇄ bday, party · product ⇄ catalogue, ecommerce).\n  The list is editable by ops (search_terms table).\n- **Every term must match** the partner somewhere (name, tagline, bio, specialties, amenities, keywords,\n  package names, occasions, inclusions or event names). Small typos are tolerated for longer words.\n- **Ranking:** matches in name / tagline / specialties first, then rating, then distance (send `lat` + `lng`).\n- **Package hits:** when a term matches an event inside a package (Haldi in \"Wedding Functions\"), the hit has\n  `matched_part` and `display_price` = that event's price.\n\nShow the groups in `group_order`. Up to 60 partners and 30 package hits.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "example": "haldi photographer"
+            }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "description": "Limit to a locality",
+            "schema": {
+              "type": "string",
+              "example": "Model Town"
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "description": "With lng: rank nearer partners higher and return distance_km",
+            "schema": {
+              "type": "number",
+              "example": 30.9009
+            }
+          },
+          {
+            "name": "lng",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "example": 75.8573
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Results grouped by kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SearchResult"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Search results",
+                  "data": {
+                    "query": "haldi photographer",
+                    "terms": [
+                      "haldi"
+                    ],
+                    "group_order": [
+                      "freelancers",
+                      "packages",
+                      "studios",
+                      "creators"
+                    ],
+                    "packages": [
+                      {
+                        "id": "5d7e9f10-2a3b-4c5d-8e9f-0a1b2c3d4e5f",
+                        "name": "Wedding Functions",
+                        "occasion": "Wedding",
+                        "price": 55000,
+                        "matched_part": {
+                          "id": "6e8f0a21-3b4c-4d5e-9f0a-1b2c3d4e5f60",
+                          "name": "Haldi",
+                          "price": 15000
+                        },
+                        "display_price": 15000,
+                        "partner": {
+                          "id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                          "type": "freelancer",
+                          "name": "Gurpreet Clicks",
+                          "rating": 4.8
+                        }
+                      }
+                    ],
+                    "studios": [],
+                    "freelancers": [
+                      {
+                        "id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                        "type": "freelancer",
+                        "name": "Gurpreet Clicks",
+                        "area": "Model Town",
+                        "rating": 4.8,
+                        "starting_price": 12000
+                      }
+                    ],
+                    "creators": []
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners": {
+      "post": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "Create my partner profile",
+        "description": "Only needed when a partner account has no profile yet (e.g. signed up with Google without `partner_type`).\n**POST /auth/register** with `role: partner` already creates one: use **PATCH /partners/me** then.\nAccepts the same fields as PATCH /partners/me plus `type`.\n",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "type"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "studio",
+                          "freelancer",
+                          "creator"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "$ref": "#/components/schemas/PartnerProfileInput"
+                  }
+                ]
+              },
+              "example": {
+                "type": "creator",
+                "display_name": "Ludhiana Eats",
+                "area": "Sarabha Nagar",
+                "handle": "@ludhiana.eats",
+                "niches": [
+                  "Food"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created (status draft)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/PartnerOwn"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "PARTNER_EXISTS or HANDLE_TAKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You already have a partner profile. Use PATCH /partners/me.",
+                  "code": "PARTNER_EXISTS"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "List live partners",
+        "description": "Explore tabs (Studios / Freelancers / Creators) with category chips. Only live partners are returned.\n`type=photographer` is accepted as an alias of `freelancer`. `category` matches a specialty, niche or studio type\n(case-insensitive). Prices are whole rupees and filter on `starting_price`.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "studio",
+                "freelancer",
+                "creator",
+                "photographer"
+              ]
+            }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "description": "Locality contains",
+            "schema": {
+              "type": "string",
+              "example": "Model Town"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "Wedding"
+            }
+          },
+          {
+            "name": "price_min",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "price_max",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rating",
+                "reviews",
+                "price_asc",
+                "price_desc",
+                "newest"
+              ],
+              "default": "rating"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Partners (meta has page, limit, total, total_pages)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PartnerCard"
+                          }
+                        },
+                        "meta": {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me": {
+      "get": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "My partner profile",
+        "description": "Everything the partner app shows, including inactive packages / add-ons, `status` and `checklist`\n(what is still missing before **POST /partners/me/submit**).\n",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/PartnerOwn"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "PARTNER_NOT_FOUND (create one with POST /partners)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You have no partner profile yet",
+                  "code": "PARTNER_NOT_FOUND"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "Edit my partner profile",
+        "description": "Every sign-up step saves through this call (\"About you\", \"Studio details\", \"Your work\", \"Pricing\").\nSend only what changes; lists replace the whole list. Images are URLs from **POST /uploads**.\nFields for another partner type → 422 (e.g. `hourly_rate` on a freelancer).\n",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerProfileInput"
+              },
+              "examples": {
+                "freelancer": {
+                  "summary": "Freelancer — about you, your work, pricing",
+                  "value": {
+                    "display_name": "Gurpreet Clicks",
+                    "area": "Model Town",
+                    "tagline": "Candid weddings across Punjab",
+                    "experience_years": 6,
+                    "specialties": [
+                      "Wedding",
+                      "Pre-wedding",
+                      "Kids"
+                    ],
+                    "day_rate": 25000,
+                    "portfolio": [
+                      "https://api.artcrew.in/files/portfolio-a.jpg",
+                      "https://api.artcrew.in/files/portfolio-b.jpg",
+                      "https://api.artcrew.in/files/portfolio-c.jpg"
+                    ]
+                  }
+                },
+                "studio": {
+                  "summary": "Studio — studio details and pricing",
+                  "value": {
+                    "display_name": "Frame Factory Studio",
+                    "owner_name": "Aman Gill",
+                    "area": "Ferozepur Road",
+                    "address": "22 Ferozepur Road, Ludhiana",
+                    "size_sqft": 1800,
+                    "sets": 4,
+                    "capacity": 15,
+                    "studio_types": [
+                      "Product",
+                      "Fashion"
+                    ],
+                    "amenities": [
+                      "AC",
+                      "Makeup room"
+                    ],
+                    "equipment": [
+                      "Profoto B10"
+                    ],
+                    "hourly_rate": 1200,
+                    "min_hours": 2,
+                    "day_rate": 9000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/PartnerOwn"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "HANDLE_TAKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This Instagram handle is already used by another partner",
+                  "code": "HANDLE_TAKEN"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me/submit": {
+      "post": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "Submit my profile (\"Review → Submit\")",
+        "description": "Checks the profile is complete for the partner type (see `checklist` on GET /partners/me).\n- **Creator** → `live` immediately (no KYC).\n- **Freelancer / studio** → `pending_kyc`; goes `live` when an admin approves the documents.\n\nRequirements: name, area, 3+ portfolio photos, day rate, schedule; plus freelancer: 1+ specialty and 1+ package;\nstudio: owner name, address, hourly rate, minimum hours; creator: Instagram handle, 1+ niche, 1+ package.\n",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "responses": {
+          "200": {
+            "description": "Submitted (or live, for creators)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/PartnerOwn"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "ALREADY_SUBMITTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Your profile has already been submitted",
+                  "code": "ALREADY_SUBMITTED"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PROFILE_INCOMPLETE — `errors` lists each missing item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Complete your profile before submitting",
+                  "code": "PROFILE_INCOMPLETE",
+                  "errors": [
+                    {
+                      "field": "portfolio",
+                      "message": "Add at least 3 photos"
+                    },
+                    {
+                      "field": "schedule",
+                      "message": "Set your working days and hours"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me/schedule": {
+      "put": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "Set my working days and hours",
+        "description": "\"Availability\" sign-up step. `work_days` uses 1 = Monday … 7 = Sunday (Dart `DateTime.weekday`).\nHours are IST, 0–24; `close_hour` is exclusive. Studios are bookable per hour inside these hours.\n",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Schedule"
+              },
+              "example": {
+                "work_days": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6
+                ],
+                "open_hour": 9,
+                "close_hour": 20
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Schedule"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me/blocks": {
+      "get": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "My days off",
+        "description": "Blocked days between `from` (default today) and `to` (default one year later).",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FromParam"
+          },
+          {
+            "$ref": "#/components/parameters/ToParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Days off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/BlockedDay"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "Block days off",
+        "description": "Blocks one or more days (up to 60 per call). Re-blocking a day just updates its reason. Past dates are rejected.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "dates"
+                ],
+                "properties": {
+                  "dates": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 60,
+                    "items": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 160,
+                    "nullable": true
+                  }
+                }
+              },
+              "example": {
+                "dates": [
+                  "2027-01-13",
+                  "2027-01-14"
+                ],
+                "reason": "Lohri"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/BlockedDay"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me/blocks/{date}": {
+      "delete": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "Unblock a day",
+        "description": "Makes a blocked day bookable again.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "example": "2027-01-14"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unblocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Day unblocked"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me/packages": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "My packages",
+        "description": "All my packages including inactive ones, with their events (`parts`) and computed `price`.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "responses": {
+          "200": {
+            "description": "Packages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Package"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Create a package",
+        "description": "Freelancers and creators only (studios are booked by the hour: `422 PACKAGES_NOT_FOR_STUDIOS`). Up to 30 packages.\nEither a fixed `price`, or `parts` (events like Haldi, Mehendi) whose prices add up to the package price.\n",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PackageInput"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "name"
+                    ]
+                  }
+                ]
+              },
+              "examples": {
+                "fixed": {
+                  "summary": "Fixed price",
+                  "value": {
+                    "name": "Birthday Party",
+                    "occasion": "Birthday",
+                    "price": 12000,
+                    "duration": "4 hours",
+                    "deliverables": [
+                      {
+                        "count": 150,
+                        "label": "edited photos"
+                      }
+                    ],
+                    "inclusions": [
+                      "Candid photography"
+                    ]
+                  }
+                },
+                "events": {
+                  "summary": "With events (price = sum of events)",
+                  "value": {
+                    "name": "Wedding Functions",
+                    "occasion": "Wedding",
+                    "duration": "2 days",
+                    "inclusions": [
+                      "Drone"
+                    ],
+                    "parts": [
+                      {
+                        "name": "Haldi",
+                        "price": 15000,
+                        "duration": "3 hours"
+                      },
+                      {
+                        "name": "Mehendi",
+                        "price": 15000
+                      },
+                      {
+                        "name": "Reception",
+                        "price": 25000,
+                        "deliverables": [
+                          {
+                            "count": 300,
+                            "label": "edited photos"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Package"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "Validation, PACKAGES_NOT_FOR_STUDIOS or LIMIT_REACHED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Set a price, or add events with their own prices",
+                  "code": "VALIDATION_ERROR",
+                  "errors": [
+                    {
+                      "field": "price",
+                      "message": "Set a price, or add events with their own prices"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me/packages/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdParam"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Edit a package",
+        "description": "Send only what changes. `parts`, when sent, replaces every event. `active false` hides it from clients.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageInput"
+              },
+              "example": {
+                "price": 14000,
+                "active": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Package"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Delete a package",
+        "description": "Removes the package from the profile. Past bookings keep their own copy of what was bought.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Package deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me/addons": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "My add-ons",
+        "description": "All my add-ons including inactive ones.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "responses": {
+          "200": {
+            "description": "Add-ons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Addon"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Create an add-on",
+        "description": "An extra charged once per booking (lighting, props, wallpaper, other). Up to 30.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AddonInput"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "price"
+                    ]
+                  }
+                ]
+              },
+              "example": {
+                "name": "Extra LED lights",
+                "description": "Two 200W panels",
+                "price": 1500,
+                "kind": "lighting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Addon"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me/addons/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdParam"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Edit an add-on",
+        "description": "Send only what changes.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddonInput"
+              },
+              "example": {
+                "price": 1800
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Addon"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Delete an add-on",
+        "description": "Removes the add-on from the profile.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Add-on deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/{id}": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Partner profile",
+        "description": "Cover, gallery, bio, stats, packages (active), add-ons (active), amenities, schedule. 404 unless live.",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Partner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/PartnerDetail"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/{id}/availability": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Bookable days (and hours, for studios)",
+        "description": "One entry per day from `from` (default today, IST) to `to` (default 30 days), at most 92 days.\nA day is unavailable when it is in the past, not a working day, blocked, or booked.\nStudios also get `busy_hours` (slot start hours that cannot be booked, including hours already started today);\na studio day is `booked` when fewer than `min_hours` free hours remain.\nBookings start counting once the Bookings module ships (Phase 3).\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          },
+          {
+            "$ref": "#/components/parameters/FromParam"
+          },
+          {
+            "$ref": "#/components/parameters/ToParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Availability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Availability"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Availability fetched",
+                  "data": {
+                    "partner_id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                    "type": "studio",
+                    "booking_unit": "hour",
+                    "open_hour": 9,
+                    "close_hour": 20,
+                    "min_hours": 2,
+                    "from": "2027-01-12",
+                    "to": "2027-01-14",
+                    "days": [
+                      {
+                        "date": "2027-01-12",
+                        "available": true,
+                        "reason": null,
+                        "busy_hours": [
+                          9,
+                          10
+                        ]
+                      },
+                      {
+                        "date": "2027-01-13",
+                        "available": false,
+                        "reason": "blocked",
+                        "busy_hours": []
+                      },
+                      {
+                        "date": "2027-01-14",
+                        "available": false,
+                        "reason": "not_working",
+                        "busy_hours": []
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/me": {
       "get": {
         "tags": [
@@ -928,7 +4070,7 @@
           "Me"
         ],
         "summary": "Update profile",
-        "description": "Send only the fields to change. Changing `email` resets `is_email_verified`. Phone and role cannot be changed here.",
+        "description": "Send only the fields to change. Changing `email` resets `is_email_verified`.\nRole cannot be changed; the phone is changed with **POST /me/phone**.\n`profile_image` takes a `file_url` from **POST /uploads** (kind `profile`).\n",
         "x-roles": [
           "customer",
           "vendor_owner",
@@ -965,6 +4107,12 @@
                       "pa"
                     ]
                   },
+                  "area": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 120,
+                    "example": "Model Town"
+                  },
                   "city_id": {
                     "type": "string",
                     "format": "uuid",
@@ -974,7 +4122,8 @@
               },
               "example": {
                 "name": "Harpreet Kaur",
-                "language": "pa"
+                "language": "pa",
+                "area": "Model Town"
               }
             }
           }
@@ -1078,6 +4227,272 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/me/phone": {
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Set or change my phone (after OTP)",
+        "description": "For Google sign-ups (no phone yet) and for changing the number. First verify the number with\n**POST /auth/otp/send** + **POST /auth/otp/verify**, then send the same phone and the `verification_token` here.\nMarks the phone verified. (Send your access token with /auth/otp/send too, so re-verifying your own number is allowed.)\n",
+        "x-roles": [
+          "customer",
+          "vendor_owner",
+          "vendor_member",
+          "admin",
+          "support",
+          "finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "phone",
+                  "verification_token"
+                ],
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "example": "9876543210"
+                  },
+                  "verification_token": {
+                    "type": "string",
+                    "example": "eyJhbGciOiJIUzI1NiIs..."
+                  }
+                }
+              },
+              "example": {
+                "phone": "9876543210",
+                "verification_token": "eyJhbGciOiJIUzI1NiIs..."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Phone saved and verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Me"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Phone number verified",
+                  "data": {
+                    "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
+                    "phone": "+919876543210",
+                    "is_phone_verified": true,
+                    "partner": null
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_VERIFICATION_TOKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Phone verification expired or does not match this number. Verify the phone again.",
+                  "code": "INVALID_VERIFICATION_TOKEN"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "PHONE_TAKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This phone number is already registered",
+                  "code": "PHONE_TAKEN"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/me/favourites": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "My saved partners",
+        "description": "Saved partners that are still live, newest first (partners that went offline are left out).",
+        "x-roles": [
+          "customer"
+        ],
+        "responses": {
+          "200": {
+            "description": "Favourites",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PartnerCard"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/me/favourites/{partnerId}": {
+      "parameters": [
+        {
+          "name": "partnerId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Save a partner",
+        "description": "Idempotent; saving twice is fine. Only live partners can be saved.",
+        "x-roles": [
+          "customer"
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Saved to favourites",
+                  "data": {
+                    "partner_id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                    "favourite": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Remove a saved partner",
+        "description": "Idempotent.",
+        "x-roles": [
+          "customer"
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Removed from favourites",
+                  "data": {
+                    "partner_id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                    "favourite": false
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
@@ -1893,13 +5308,325 @@
         }
       }
     },
+    "/auth/config": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Which sign-in / sign-up options are on",
+        "description": "Call at app start to decide which screens to show.\n- `signup_phone_otp_required: false` → skip the OTP step: sign-up is name, email, phone, password\n  (the phone is saved unverified). `true` → OTP send / verify before **POST /auth/register**.\n- `phone_otp_available` → whether **POST /auth/otp/send** can deliver codes at all (SMS provider configured).\n- `google_sign_in` → show \"Continue with Google\".\n- Login is always email or phone + password (**POST /auth/login**).\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "responses": {
+          "200": {
+            "description": "Options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "password_login": {
+                              "type": "boolean",
+                              "example": true
+                            },
+                            "signup_phone_otp_required": {
+                              "type": "boolean",
+                              "example": false
+                            },
+                            "phone_otp_available": {
+                              "type": "boolean",
+                              "example": false
+                            },
+                            "google_sign_in": {
+                              "type": "boolean",
+                              "example": false
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Auth options",
+                  "data": {
+                    "password_login": true,
+                    "signup_phone_otp_required": false,
+                    "phone_otp_available": false,
+                    "google_sign_in": false
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/auth/otp/send": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Send an SMS code to verify a phone number",
+        "description": "Sign-up step \"mobile + OTP\". Sends a 6-digit code to `phone`; then call **POST /auth/otp/verify**.\n\n- **409 PHONE_TAKEN** when the number already belongs to an account: send the user to login instead.\n  (A signed-in caller may re-verify their own number.)\n- Limits per number: 30 s between sends, 5 per hour (`429 RATE_LIMITED` with `retry_after`); 20 per 15 min per IP.\n- The code expires in 5 minutes. Development only: returned as `dev_otp`.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "phone"
+                ],
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "example": "9876543210"
+                  }
+                }
+              },
+              "example": {
+                "phone": "9876543210"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Code sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/OtpSent"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Code sent to your mobile number",
+                  "data": {
+                    "expires_in": 300,
+                    "resend_after": 30,
+                    "dev_otp": "482913"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PHONE_TAKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This phone number is already registered",
+                  "code": "PHONE_TAKEN"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "502": {
+            "description": "SMS_FAILED (SMS provider error; let the user retry)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Could not send the SMS. Please try again in a moment.",
+                  "code": "SMS_FAILED"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SMS_NOT_CONFIGURED (no SMS provider yet; check GET /auth/config before showing the OTP step)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Phone verification is not available yet",
+                  "code": "SMS_NOT_CONFIGURED"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/otp/verify": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Check the SMS code and get a verification_token",
+        "description": "Returns a `verification_token` valid for 15 minutes. Send it with the **same phone** to\n**POST /auth/register** (sign-up) or **POST /me/phone** (add / change phone when signed in).\n\nErrors: `OTP_INVALID` (wrong code, with `attempts_left`), `OTP_EXPIRED` (expired / not requested / used),\n`OTP_TOO_MANY_ATTEMPTS` (5 wrong tries: request a new code).\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "phone",
+                  "code"
+                ],
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "example": "9876543210"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "example": "482913"
+                  }
+                }
+              },
+              "example": {
+                "phone": "9876543210",
+                "code": "482913"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Phone verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/PhoneVerified"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "message": "Phone number verified",
+                  "data": {
+                    "verification_token": "eyJhbGciOiJIUzI1NiIs...",
+                    "expires_in": 900
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OTP_INVALID or OTP_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "invalid": {
+                    "value": {
+                      "success": false,
+                      "message": "Incorrect code",
+                      "code": "OTP_INVALID",
+                      "attempts_left": 4
+                    }
+                  },
+                  "expired": {
+                    "value": {
+                      "success": false,
+                      "message": "This code has expired. Request a new one.",
+                      "code": "OTP_EXPIRED"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "OTP_TOO_MANY_ATTEMPTS, or the per-IP limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many wrong attempts. Request a new code.",
+                  "code": "OTP_TOO_MANY_ATTEMPTS"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/auth/register": {
       "post": {
         "tags": [
           "Auth"
         ],
         "summary": "Create a client or partner account",
-        "description": "Signs the user up and signs them in (returns tokens). Email **and** phone are both required.\n\n- `role: customer` → a client account. `role: partner` → a partner owner account plus a\n  partner profile in `draft` status; `partner_type` is then required.\n- Phone accepts `9876543210`, `09876543210` or `+919876543210`; returned as E.164.\n- Password: 8–64 characters with at least one letter and one number.\n- Email/phone verification comes later; both flags start `false`.\n",
+        "description": "Signs the user up and signs them in (returns tokens). Email **and** phone are both required.\n\nCheck **GET /auth/config** first:\n- `signup_phone_otp_required: false` (no SMS provider yet) → just send the fields; `verification_token` is\n  optional and the phone is saved unverified (`is_phone_verified: false`).\n- `true` → **POST /auth/otp/send** → **POST /auth/otp/verify** → this call with the `verification_token`.\n  Without a valid token for this exact phone: `422 PHONE_NOT_VERIFIED` / `400 INVALID_VERIFICATION_TOKEN`.\n\n- `role: customer` → a client account. `role: partner` → a partner owner account plus a\n  partner profile in `draft` status; `partner_type` is then required.\n- Phone accepts `9876543210`, `09876543210` or `+919876543210`; returned as E.164.\n- Password: 8–64 characters with at least one letter and one number.\n- Email verification comes later (`is_email_verified` starts `false`).\n",
         "security": [],
         "x-roles": [
           "public"
@@ -1933,6 +5660,11 @@
                   "phone": {
                     "type": "string",
                     "example": "9876543210"
+                  },
+                  "verification_token": {
+                    "type": "string",
+                    "example": "eyJhbGciOiJIUzI1NiIs...",
+                    "description": "From POST /auth/otp/verify for this phone. Required only when GET /auth/config says signup_phone_otp_required."
                   },
                   "password": {
                     "type": "string",
@@ -1984,6 +5716,7 @@
                     "name": "Harpreet Kaur",
                     "email": "harpreet@example.com",
                     "phone": "9876543210",
+                    "verification_token": "eyJhbGciOiJIUzI1NiIs...",
                     "password": "Ludhiana2026",
                     "confirm_password": "Ludhiana2026",
                     "role": "customer",
@@ -1996,6 +5729,7 @@
                     "name": "Lens Studio",
                     "email": "studio@example.com",
                     "phone": "9812345678",
+                    "verification_token": "eyJhbGciOiJIUzI1NiIs...",
                     "password": "Studio2026",
                     "confirm_password": "Studio2026",
                     "role": "partner",
@@ -2039,10 +5773,11 @@
                       "status": "active",
                       "profile_image": null,
                       "language": "en",
+                      "area": null,
                       "city_id": null,
                       "city_name": null,
                       "is_email_verified": false,
-                      "is_phone_verified": false,
+                      "is_phone_verified": true,
                       "created_at": "2026-12-15T10:30:00.000Z"
                     },
                     "partner": {
@@ -2057,6 +5792,21 @@
                       "expires_in": 900
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_VERIFICATION_TOKEN (expired, or issued for a different phone)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Phone verification expired or does not match this number. Verify the phone again.",
+                  "code": "INVALID_VERIFICATION_TOKEN"
                 }
               }
             }
@@ -2730,84 +6480,13 @@
         }
       }
     },
-    "/auth/otp/send": {
+    "/auth/google": {
       "post": {
         "tags": [
           "Auth"
         ],
-        "deprecated": true,
-        "summary": "[Disabled] Send login OTP",
-        "description": "**Disabled by feature flag (AUTH_OTP_LOGIN_ENABLED).** Returns 404 while the flag is off. Kept for a later release.\n\nSends a 6-digit code to exactly one of `phone` / `email`. 30 s between resends, 5 per hour.\n",
-        "security": [],
-        "x-roles": [
-          "public"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "phone": {
-                    "type": "string",
-                    "example": "9876543210"
-                  },
-                  "email": {
-                    "type": "string",
-                    "example": "harpreet@example.com"
-                  }
-                }
-              },
-              "example": {
-                "phone": "9876543210"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OTP sent",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                },
-                "example": {
-                  "success": true,
-                  "message": "OTP sent to your mobile number",
-                  "data": {
-                    "channel": "sms",
-                    "expires_in": 300,
-                    "resend_after": 30
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/auth/otp/verify": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "deprecated": true,
-        "summary": "[Disabled] Verify OTP and sign in / sign up",
-        "description": "**Disabled by feature flag (AUTH_OTP_LOGIN_ENABLED).** Returns 404 while the flag is off.",
+        "summary": "Continue with Google (log in, or sign up on first use)",
+        "description": "Send the **ID token** from the Google Sign-In SDK (not the access token). The server checks it against\n`GOOGLE_CLIENT_IDS` (Android, iOS and web client IDs).\n\n- Existing Google account → **200**. Same email already registered with a password → Google is linked to it.\n- New account → **201**, `is_new_user: true`. `role` / `partner_type` choose the account type (default customer).\n- Google does not give a phone number: `user.phone` is `null` and `is_phone_verified` is `false`. Before the first\n  booking, verify one with **POST /auth/otp/send** + **POST /auth/otp/verify** + **POST /me/phone**.\n- Staff accounts cannot use Google (403).\n",
         "security": [],
         "x-roles": [
           "public"
@@ -2819,34 +6498,63 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "otp",
-                  "app"
+                  "id_token"
                 ],
                 "properties": {
-                  "phone": {
+                  "id_token": {
                     "type": "string",
-                    "example": "9876543210"
+                    "example": "eyJhbGciOiJSUzI1NiIs..."
                   },
-                  "email": {
-                    "type": "string"
-                  },
-                  "otp": {
-                    "type": "string",
-                    "example": "482913"
-                  },
-                  "app": {
+                  "role": {
                     "type": "string",
                     "enum": [
                       "customer",
-                      "vendor"
+                      "partner"
+                    ],
+                    "default": "customer",
+                    "description": "New accounts only"
+                  },
+                  "partner_type": {
+                    "type": "string",
+                    "enum": [
+                      "studio",
+                      "freelancer",
+                      "creator"
+                    ],
+                    "description": "Required when role = partner"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios",
+                      "web"
                     ]
+                  },
+                  "device_name": {
+                    "type": "string"
+                  },
+                  "fcm_token": {
+                    "type": "string"
                   }
                 }
               },
-              "example": {
-                "phone": "9876543210",
-                "otp": "482913",
-                "app": "customer"
+              "examples": {
+                "client": {
+                  "summary": "Client",
+                  "value": {
+                    "id_token": "eyJhbGciOiJSUzI1NiIs...",
+                    "platform": "android"
+                  }
+                },
+                "partner": {
+                  "summary": "New freelancer",
+                  "value": {
+                    "id_token": "eyJhbGciOiJSUzI1NiIs...",
+                    "role": "partner",
+                    "partner_type": "freelancer"
+                  }
+                }
               }
             }
           }
@@ -2865,7 +6573,7 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/OtpLoginResult"
+                          "$ref": "#/components/schemas/GoogleAuthResult"
                         }
                       }
                     }
@@ -2877,8 +6585,21 @@
                   "data": {
                     "user": {
                       "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
-                      "role": "customer"
+                      "name": "Harpreet Kaur",
+                      "email": "harpreet@gmail.com",
+                      "phone": null,
+                      "role": "customer",
+                      "status": "active",
+                      "profile_image": "https://lh3.googleusercontent.com/a/abc",
+                      "language": "en",
+                      "area": null,
+                      "city_id": null,
+                      "city_name": null,
+                      "is_email_verified": true,
+                      "is_phone_verified": false,
+                      "created_at": "2026-12-15T10:30:00.000Z"
                     },
+                    "partner": null,
                     "tokens": {
                       "access_token": "eyJhbGciOi...",
                       "refresh_token": "q8VbP3xT0m...",
@@ -2887,130 +6608,76 @@
                     },
                     "is_new_user": false
                   }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Account created and signed in (same body, is_new_user true)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/GoogleAuthResult"
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/auth/social": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "deprecated": true,
-        "summary": "[Disabled] Sign in with Google / Apple",
-        "description": "**Disabled by feature flag (AUTH_SOCIAL_ENABLED).** Returns 404 while the flag is off.",
-        "security": [],
-        "x-roles": [
-          "public"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "provider",
-                  "id_token",
-                  "app"
-                ],
-                "properties": {
-                  "provider": {
-                    "type": "string",
-                    "enum": [
-                      "google",
-                      "apple"
-                    ]
-                  },
-                  "id_token": {
-                    "type": "string"
-                  },
-                  "app": {
-                    "type": "string",
-                    "enum": [
-                      "customer",
-                      "vendor"
-                    ]
-                  }
-                }
-              },
-              "example": {
-                "provider": "google",
-                "id_token": "eyJhbGciOiJSUzI1NiIs...",
-                "app": "customer"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Signed in",
+            "description": "GOOGLE_EMAIL_UNVERIFIED",
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/SuccessEnvelope"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "$ref": "#/components/schemas/OtpLoginResult"
-                        }
-                      }
-                    }
-                  ]
+                  "$ref": "#/components/schemas/ErrorResponse"
                 },
                 "example": {
-                  "success": true,
-                  "message": "Logged in",
-                  "data": {
-                    "user": {
-                      "id": "3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90",
-                      "role": "customer"
-                    },
-                    "tokens": {
-                      "access_token": "eyJhbGciOi...",
-                      "refresh_token": "q8VbP3xT0m...",
-                      "token_type": "Bearer",
-                      "expires_in": 900
-                    },
-                    "is_new_user": false
-                  }
+                  "success": false,
+                  "message": "Your Google account has no verified email address",
+                  "code": "GOOGLE_EMAIL_UNVERIFIED"
                 }
               }
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "INVALID_GOOGLE_TOKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Google sign-in failed. Please try again.",
+                  "code": "INVALID_GOOGLE_TOKEN"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "ACCOUNT_BLOCKED, or a staff account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Your account has been blocked. Please contact support.",
+                  "code": "ACCOUNT_BLOCKED"
+                }
+              }
+            }
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
@@ -3020,6 +6687,21 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "501": {
+            "description": "GOOGLE_NOT_CONFIGURED (server has no GOOGLE_CLIENT_IDS)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Google sign-in is not configured on the server",
+                  "code": "GOOGLE_NOT_CONFIGURED"
+                }
+              }
+            }
           }
         }
       }
@@ -3514,6 +7196,284 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/admin/partners": {
+      "get": {
+        "tags": [
+          "Admin · Partners"
+        ],
+        "summary": "List partner profiles",
+        "description": "Review queue. Filter `status=pending_kyc` for profiles waiting for approval. Newest submissions first.",
+        "x-roles": [
+          "admin",
+          "support"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "pending_kyc",
+                "live",
+                "suspended"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "studio",
+                "freelancer",
+                "creator"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Name, email or phone contains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Partners (meta has page, limit, total, total_pages)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminPartnerRow"
+                          }
+                        },
+                        "meta": {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/admin/partners/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdParam"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Admin · Partners"
+        ],
+        "summary": "Partner profile (any status)",
+        "description": "The full profile as the partner sees it, plus the owner account.",
+        "x-roles": [
+          "admin",
+          "support"
+        ],
+        "responses": {
+          "200": {
+            "description": "Partner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/PartnerOwn"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "owner": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "email": {
+                                      "type": "string"
+                                    },
+                                    "phone": {
+                                      "type": "string"
+                                    },
+                                    "status": {
+                                      "type": "string"
+                                    },
+                                    "is_phone_verified": {
+                                      "type": "boolean"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin · Partners"
+        ],
+        "summary": "Approve, suspend or send back a partner",
+        "description": "Approve after checking documents: `{ status: live, verified: true }`. Only live partners appear in the apps.\nSuspend: `{ status: suspended }`. Ask for changes: `{ status: draft, reason }`. Every change is audit-logged.\n(Document-level KYC review arrives with the KYC module.)\n",
+        "x-roles": [
+          "admin"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "pending_kyc",
+                      "live",
+                      "suspended"
+                    ]
+                  },
+                  "verified": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              },
+              "examples": {
+                "approve": {
+                  "summary": "Approve",
+                  "value": {
+                    "status": "live",
+                    "verified": true
+                  }
+                },
+                "suspend": {
+                  "summary": "Suspend",
+                  "value": {
+                    "status": "suspended",
+                    "reason": "Repeated no-shows"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/PartnerOwn"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"

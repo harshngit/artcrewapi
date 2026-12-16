@@ -65,16 +65,19 @@ describe('OpenAPI spec', () => {
   });
 
   test('tags are the fixed module order and every used tag is declared', () => {
-    expect(spec.tags.map((t) => t.name)).toEqual(['Auth', 'Me', 'Admin · Auth', 'Admin · Users']);
+    expect(spec.tags.map((t) => t.name)).toEqual([
+      'Auth',
+      'Me',
+      'Partners',
+      'Catalogue',
+      'Discovery',
+      'Uploads',
+      'Admin · Auth',
+      'Admin · Users',
+      'Admin · Partners',
+    ]);
     const declared = new Set(spec.tags.map((t) => t.name));
     const used = Object.values(spec.paths).flatMap((item) => METHODS.flatMap((m) => (item[m] ? item[m].tags : [])));
     expect(used.filter((t) => !declared.has(t))).toEqual([]);
-  });
-
-  test('flag-gated endpoints are deprecated and say so', () => {
-    for (const p of ['/auth/otp/send', '/auth/otp/verify', '/auth/social']) {
-      expect(spec.paths[p].post.deprecated).toBe(true);
-      expect(spec.paths[p].post.description).toMatch(/Disabled by feature flag/);
-    }
   });
 });

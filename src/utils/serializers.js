@@ -8,6 +8,7 @@ const USER_FIELDS = [
   'status',
   'profile_image',
   'language',
+  'area',
   'city_id',
   'city_name',
   'is_email_verified',

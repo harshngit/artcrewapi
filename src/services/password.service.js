@@ -14,17 +14,12 @@ const PartnerModel = require('../models/partner.model');
 const OtpModel = require('../models/otp.model');
 const SessionModel = require('../models/session.model');
 const DeviceModel = require('../models/device.model');
-const { issueSession } = require('./auth.service');
+const PhoneVerification = require('./phoneVerification.service');
+// SESSION_APP_BY_ROLE: roles that may sign in through POST /auth/login. Every other role (staff, vendor_member)
+// is answered exactly like a wrong password, so this endpoint never issues staff tokens or reveals staff accounts.
+const { issueSession, partnerFor, SESSION_APP_BY_ROLE } = require('./auth.service');
 
 const RESET_PURPOSE = 'password_reset';
-
-// Roles that may sign in through POST /auth/login → the sessions.app value for each.
-// The session app is derived from the role, never from the request. Every other role (staff, vendor_member)
-// is answered exactly like a wrong password, so this endpoint never issues staff tokens or reveals staff accounts.
-const SESSION_APP_BY_ROLE = {
-  customer: 'customer',
-  vendor_owner: 'vendor',
-};
 
 const invalidCredentials = () => new AppError(401, 'Incorrect email/phone or password', { code: 'INVALID_CREDENTIALS' });
 const invalidResetCode = () => new AppError(400, 'This code is invalid or has expired. Request a new one.', { code: 'INVALID_RESET_CODE' });
@@ -38,8 +33,6 @@ const getDummyHash = () => {
   return dummyHash;
 };
 
-const partnerFor = async (user, db) => (user.role === 'vendor_owner' ? publicPartner(await PartnerModel.findByUserId(user.id, db)) : null);
-
 const deviceOpts = (device = {}) => ({
   platform: device.platform,
   deviceName: device.deviceName,
@@ -50,7 +43,19 @@ const deviceOpts = (device = {}) => ({
 
 // ─────────────────────────── Register ───────────────────────────
 
-const register = async ({ name, email, phone, password, role, partnerType, device }) => {
+const register = async ({ name, email, phone, password, role, partnerType, verificationToken, device }) => {
+  // Phone must have been verified by OTP (POST /auth/otp/verify) unless SIGNUP_PHONE_OTP_REQUIRED=false.
+  // With the flag off a token is still honoured when sent, so the app can always send it.
+  if (verificationToken) {
+    PhoneVerification.assertVerified(verificationToken, phone);
+  } else if (env.auth.signupPhoneOtpRequired) {
+    throw new AppError(422, 'Verify your phone number first', {
+      code: 'PHONE_NOT_VERIFIED',
+      errors: [{ field: 'verification_token', message: 'Verify your phone number first' }],
+    });
+  }
+  const phoneVerified = !!verificationToken;
+
   // Friendly 409s first; the unique indexes still catch a concurrent duplicate (mapped in the error handler).
   if (await UserModel.findBy('email', email)) {
     throw new AppError(409, 'This email is already registered', { code: 'EMAIL_TAKEN' });
@@ -72,11 +77,12 @@ const register = async ({ name, email, phone, password, role, partnerType, devic
         role: isPartner ? 'vendor_owner' : 'customer',
         auth_provider: 'password',
         is_email_verified: false,
-        is_phone_verified: false,
+        is_phone_verified: phoneVerified,
+        phone_verified_at: phoneVerified ? new Date() : undefined,
       },
       db
     );
-    const p = isPartner ? await PartnerModel.create({ userId: created.id, type: partnerType }, db) : null;
+    const p = isPartner ? await PartnerModel.create({ userId: created.id, type: partnerType, displayName: name }, db) : null;
     await audit(
       {
         actorId: created.id,
@@ -217,4 +223,4 @@ const changePassword = async ({ userId, sessionId, currentPassword, newPassword,
   });
 };
 
-module.exports = { register, login, forgotPassword, resetPassword, changePassword, hashPassword, SESSION_APP_BY_ROLE };
+module.exports = { register, login, forgotPassword, resetPassword, changePassword, hashPassword };

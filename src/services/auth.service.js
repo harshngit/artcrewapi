@@ -1,28 +1,36 @@
-const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
-const appleSignin = require('apple-signin-auth');
 
 const env = require('../config/env');
 const { withTransaction } = require('../config/db');
 const AppError = require('../utils/AppError');
+const audit = require('../utils/audit');
 const tokens = require('../utils/tokens');
-const { sendOtpSms, sendOtpEmail } = require('../utils/notifier');
+const { publicUser, publicPartner } = require('../utils/serializers');
 const UserModel = require('../models/user.model');
-const OtpModel = require('../models/otp.model');
+const PartnerModel = require('../models/partner.model');
 const SessionModel = require('../models/session.model');
 const DeviceModel = require('../models/device.model');
 
-// Which roles may sign in through which app. A new OTP/social signup gets the first role listed.
+// Which roles may sign in through which app (admin login uses the 'admin' entry).
 const APP_ROLES = {
   customer: ['customer'],
   vendor: ['vendor_owner', 'vendor_member'],
   admin: ['admin', 'support', 'finance'],
 };
 
+// Roles that may sign in to the mobile apps (password or Google) → the sessions.app value for each.
+// Derived from the role, never from the request.
+const SESSION_APP_BY_ROLE = {
+  customer: 'customer',
+  vendor_owner: 'vendor',
+};
+
 const APP_LABEL = { customer: 'customer', vendor: 'vendor', admin: 'admin' };
 
+const blocked = () => new AppError(403, 'Your account has been blocked. Please contact support.', { code: 'ACCOUNT_BLOCKED' });
+
 const assertCanUseApp = (user, app) => {
-  if (user.status === 'blocked') throw new AppError(403, 'Your account has been blocked. Please contact support.');
+  if (user.status === 'blocked') throw blocked();
   if (!APP_ROLES[app].includes(user.role)) {
     throw new AppError(
       403,
@@ -30,6 +38,8 @@ const assertCanUseApp = (user, app) => {
     );
   }
 };
+
+const partnerFor = async (user, db) => (user.role === 'vendor_owner' ? publicPartner(await PartnerModel.findByUserId(user.id, db)) : null);
 
 // ─────────────────────────── Sessions ───────────────────────────
 
@@ -82,7 +92,7 @@ const refresh = async (refreshToken) => {
 
   const user = await UserModel.findById(session.user_id);
   if (!user) throw new AppError(401, 'Account no longer exists');
-  if (user.status === 'blocked') throw new AppError(403, 'Your account has been blocked. Please contact support.');
+  if (user.status === 'blocked') throw blocked();
 
   const newRefreshToken = tokens.generateRefreshToken();
   const rotated = await SessionModel.rotate(session.id, hash, tokens.hashToken(newRefreshToken), tokens.refreshTokenExpiry());
@@ -108,166 +118,97 @@ const logout = async ({ userId, sessionId, allDevices }) => {
   });
 };
 
-// ─────────────────────────── OTP ───────────────────────────
-
-const hashOtp = (identifier, otp) => crypto.createHmac('sha256', env.otp.secret).update(`${identifier}:${otp}`).digest('hex');
-
-const sendOtp = async ({ identifier, channel, ip }) => {
-  const stats = await OtpModel.recentStats(identifier);
-
-  if (stats.last_sent_at) {
-    const elapsed = (Date.now() - new Date(stats.last_sent_at).getTime()) / 1000;
-    if (elapsed < env.otp.resendSeconds) {
-      const retryAfter = Math.ceil(env.otp.resendSeconds - elapsed);
-      throw new AppError(429, `Please wait ${retryAfter}s before requesting another OTP`, { retry_after: retryAfter });
-    }
-  }
-  if (stats.sent_last_hour >= env.otp.maxPerHour) {
-    throw new AppError(429, 'Too many OTP requests. Please try again in an hour.', { retry_after: 3600 });
-  }
-
-  const otp = crypto.randomInt(100000, 1000000).toString();
-  const expiresAt = new Date(Date.now() + env.otp.expiryMinutes * 60 * 1000);
-  await OtpModel.create({ identifier, channel, otpHash: hashOtp(identifier, otp), expiresAt, ip });
-
-  if (channel === 'sms') await sendOtpSms(identifier, otp);
-  else await sendOtpEmail(identifier, otp);
-
-  return {
-    channel,
-    expires_in: env.otp.expiryMinutes * 60,
-    resend_after: env.otp.resendSeconds,
-    ...(env.otp.devMode ? { dev_otp: otp } : {}),
-  };
-};
-
-// Checks the OTP; throws on any failure, returns nothing on success.
-const verifyOtp = async (identifier, otp) => {
-  const record = await OtpModel.findLatestActive(identifier);
-  if (!record) throw new AppError(400, 'OTP expired or not requested. Please request a new one.');
-
-  if (record.attempts >= env.otp.maxAttempts) {
-    throw new AppError(429, 'Too many wrong attempts. Please request a new OTP.');
-  }
-
-  const expected = Buffer.from(record.otp_hash, 'hex');
-  const actual = Buffer.from(hashOtp(identifier, otp), 'hex');
-  if (!crypto.timingSafeEqual(expected, actual)) {
-    const attempts = await OtpModel.incrementAttempts(record.id);
-    const attemptsLeft = Math.max(env.otp.maxAttempts - attempts, 0);
-    throw new AppError(400, 'Invalid OTP', { attempts_left: attemptsLeft });
-  }
-
-  if (!(await OtpModel.consume(record.id))) {
-    throw new AppError(400, 'OTP already used. Please request a new one.');
-  }
-};
-
-// Verify OTP, then log the user in — creating the account on first login (signup).
-const loginWithOtp = async ({ phone, email, otp, app, name, language, cityId, device }) => {
-  const identifier = phone || email;
-  await verifyOtp(identifier, otp);
-
-  const column = phone ? 'phone' : 'email';
-  let user = await UserModel.findBy(column, identifier);
-  let isNewUser = false;
-
-  if (!user) {
-    if (app === 'admin') throw new AppError(403, 'Admin accounts must be created by an administrator');
-    user = await UserModel.create({
-      [column]: identifier,
-      name: name || null,
-      role: APP_ROLES[app][0],
-      language: language || undefined,
-      city_id: cityId || undefined,
-      is_phone_verified: !!phone,
-      is_email_verified: !!email,
-      auth_provider: phone ? 'phone' : 'email',
-    });
-    isNewUser = true;
-  } else {
-    const verifiedFlag = phone ? 'is_phone_verified' : 'is_email_verified';
-    if (!user[verifiedFlag]) user = await UserModel.update(user.id, { [verifiedFlag]: true });
-  }
-
-  assertCanUseApp(user, app);
-  const tokenPair = await issueSession(user, { app, ...device });
-  return { user, tokens: tokenPair, is_new_user: isNewUser };
-};
-
-// ─────────────────────────── Social (Google / Apple) ───────────────────────────
+// ─────────────────────────── Google ───────────────────────────
 
 let googleClient = null;
 
-const verifySocialToken = async (provider, idToken) => {
-  if (provider === 'google') {
-    if (!env.google.clientIds.length) throw new AppError(501, 'Google login is not configured');
-    googleClient = googleClient || new OAuth2Client();
-    try {
-      const ticket = await googleClient.verifyIdToken({ idToken, audience: env.google.clientIds });
-      const p = ticket.getPayload();
-      return { providerId: p.sub, email: p.email_verified ? p.email : null, name: p.name, picture: p.picture };
-    } catch {
-      throw new AppError(401, 'Invalid Google token');
-    }
-  }
-
-  if (!env.apple.clientIds.length) throw new AppError(501, 'Apple login is not configured');
+// Verifies a Google ID token from the app's Google Sign-In SDK against our OAuth client IDs.
+const verifyGoogleToken = async (idToken) => {
+  googleClient = googleClient || new OAuth2Client();
   try {
-    const p = await appleSignin.verifyIdToken(idToken, { audience: env.apple.clientIds });
-    const emailVerified = p.email_verified === true || p.email_verified === 'true';
-    return { providerId: p.sub, email: emailVerified ? p.email : null, name: null, picture: null };
+    const ticket = await googleClient.verifyIdToken({ idToken, audience: env.google.clientIds });
+    const p = ticket.getPayload();
+    return { sub: p.sub, email: p.email_verified ? String(p.email).toLowerCase() : null, name: p.name || null, picture: p.picture || null };
   } catch {
-    throw new AppError(401, 'Invalid Apple token');
+    throw new AppError(401, 'Google sign-in failed. Please try again.', { code: 'INVALID_GOOGLE_TOKEN' });
   }
 };
 
-const loginWithSocial = async ({ provider, idToken, app, name, language, cityId, device }) => {
-  if (app === 'admin') throw new AppError(403, 'Admin panel does not support social login');
+// Logs in, or creates the account on first use. `role` / `partner_type` only matter for a new account.
+// The phone is not verified here: the app must verify it (POST /auth/otp/* + POST /me/phone) before the first booking.
+const loginWithGoogle = async ({ idToken, role = 'customer', partnerType, device = {} }) => {
+  if (!env.google.clientIds.length) {
+    throw new AppError(501, 'Google sign-in is not configured on the server', { code: 'GOOGLE_NOT_CONFIGURED' });
+  }
+  const profile = await verifyGoogleToken(idToken);
+  if (!profile.email) {
+    throw new AppError(400, 'Your Google account has no verified email address', { code: 'GOOGLE_EMAIL_UNVERIFIED' });
+  }
 
-  const profile = await verifySocialToken(provider, idToken);
-  const idColumn = provider === 'google' ? 'google_id' : 'apple_id';
-  const email = profile.email ? profile.email.toLowerCase() : null;
-
-  let user = await UserModel.findBy(idColumn, profile.providerId);
+  let user = await UserModel.findBy('google_id', profile.sub);
   let isNewUser = false;
 
-  if (!user && email) {
-    // Same verified email already registered via OTP/other provider → link instead of duplicating.
-    const existing = await UserModel.findBy('email', email);
+  if (!user) {
+    // Same email already registered (password sign-up) → link Google to it instead of creating a duplicate.
+    const existing = await UserModel.findBy('email', profile.email);
     if (existing) {
-      assertCanUseApp(existing, app);
-      user = await UserModel.update(existing.id, { [idColumn]: profile.providerId, is_email_verified: true });
+      if (!SESSION_APP_BY_ROLE[existing.role]) {
+        throw new AppError(403, 'This account cannot use Google sign-in', { code: 'FORBIDDEN' });
+      }
+      user = await UserModel.update(existing.id, { google_id: profile.sub, is_email_verified: true });
     }
   }
 
   if (!user) {
-    user = await UserModel.create({
-      [idColumn]: profile.providerId,
-      email: email || undefined,
-      name: name || profile.name || null,
-      profile_image: profile.picture || undefined,
-      role: APP_ROLES[app][0],
-      language: language || undefined,
-      city_id: cityId || undefined,
-      is_email_verified: !!email,
-      auth_provider: provider,
+    const isPartner = role === 'partner';
+    user = await withTransaction(async (db) => {
+      const created = await UserModel.create(
+        {
+          name: profile.name,
+          email: profile.email,
+          google_id: profile.sub,
+          profile_image: profile.picture || undefined,
+          role: isPartner ? 'vendor_owner' : 'customer',
+          auth_provider: 'google',
+          is_email_verified: true,
+        },
+        db
+      );
+      const partner = isPartner
+        ? await PartnerModel.create({ userId: created.id, type: partnerType, displayName: profile.name }, db)
+        : null;
+      await audit(
+        {
+          actorId: created.id,
+          action: 'auth.registered',
+          entity: 'user',
+          entityId: created.id,
+          meta: { provider: 'google', role: created.role, ...(partner ? { partner_id: partner.id, partner_type: partner.type } : {}) },
+          ip: device.ip,
+        },
+        db
+      );
+      return created;
     });
     isNewUser = true;
   }
 
-  assertCanUseApp(user, app);
+  const app = SESSION_APP_BY_ROLE[user.role];
+  if (!app) throw new AppError(403, 'This account cannot use Google sign-in', { code: 'FORBIDDEN' });
+  if (user.status === 'blocked') throw blocked();
+
   const tokenPair = await issueSession(user, { app, ...device });
-  return { user, tokens: tokenPair, is_new_user: isNewUser };
+  const fresh = await UserModel.findById(user.id);
+  return { user: publicUser(fresh), partner: await partnerFor(fresh), tokens: tokenPair, is_new_user: isNewUser };
 };
 
 module.exports = {
   APP_ROLES,
+  SESSION_APP_BY_ROLE,
   issueSession,
   refresh,
   logout,
-  sendOtp,
-  loginWithOtp,
-  loginWithSocial,
+  loginWithGoogle,
   assertCanUseApp,
+  partnerFor,
 };

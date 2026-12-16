@@ -5,7 +5,11 @@ const router = require('express').Router();
 const mounts = [
   ['/auth', require('./auth.routes')],
   ['/me', require('./me.routes')],
+  ['/partners', require('./partners.routes')],
+  ['/search', require('./search.routes')],
+  ['/uploads', require('./uploads.routes')],
   ['/admin/users', require('./adminUser.routes')],
+  ['/admin/partners', require('./adminPartner.routes')],
 ];
 
 for (const [path, moduleRouter] of mounts) router.use(path, moduleRouter);

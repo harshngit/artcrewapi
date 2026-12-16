@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const env = require('../config/env');
 const AuthService = require('../services/auth.service');
 const PasswordService = require('../services/password.service');
+const PhoneVerification = require('../services/phoneVerification.service');
 const UserModel = require('../models/user.model');
 const AppError = require('../utils/AppError');
 const { successResponse } = require('../utils/response');
@@ -14,43 +15,33 @@ const deviceFromRequest = (req) => ({
   ip: req.ip,
 });
 
-// POST /auth/otp/send
+// GET /auth/config — which sign-in / sign-up options this server offers right now. The app reads it at startup.
+const config = async (req, res) =>
+  successResponse(res, 200, 'Auth options', {
+    password_login: true,
+    signup_phone_otp_required: env.auth.signupPhoneOtpRequired,
+    phone_otp_available: PhoneVerification.canSendCodes(),
+    google_sign_in: env.google.clientIds.length > 0,
+  });
+
+// POST /auth/otp/send — SMS code to verify a phone (sign-up, or adding a phone later when signed in).
 const sendOtp = async (req, res) => {
-  const { phone, email } = req.body;
-  const result = await AuthService.sendOtp({
-    identifier: phone || email,
-    channel: phone ? 'sms' : 'email',
-    ip: req.ip,
-  });
-  return successResponse(res, 200, `OTP sent to your ${phone ? 'mobile number' : 'email'}`, result);
+  const result = await PhoneVerification.sendCode({ phone: req.body.phone, userId: req.user ? req.user.id : null, ip: req.ip });
+  return successResponse(res, 200, 'Code sent to your mobile number', result);
 };
 
-// POST /auth/otp/verify — logs in, or signs up if the number/email is new.
+// POST /auth/otp/verify — checks the code and returns a short-lived verification_token for /auth/register or /me/phone.
 const verifyOtp = async (req, res) => {
-  const { phone, email, otp, app, name, language, city_id: cityId } = req.body;
-  const result = await AuthService.loginWithOtp({
-    phone,
-    email,
-    otp,
-    app,
-    name,
-    language,
-    cityId,
-    device: deviceFromRequest(req),
-  });
-  return successResponse(res, result.is_new_user ? 201 : 200, result.is_new_user ? 'Account created' : 'Logged in', result);
+  const result = await PhoneVerification.verifyCode({ phone: req.body.phone, code: req.body.code });
+  return successResponse(res, 200, 'Phone number verified', result);
 };
 
-// POST /auth/social
-const social = async (req, res) => {
-  const { provider, id_token: idToken, app, name, language, city_id: cityId } = req.body;
-  const result = await AuthService.loginWithSocial({
-    provider,
-    idToken,
-    app,
-    name,
-    language,
-    cityId,
+// POST /auth/google — log in, or sign up on first use.
+const google = async (req, res) => {
+  const result = await AuthService.loginWithGoogle({
+    idToken: req.body.id_token,
+    role: req.body.role,
+    partnerType: req.body.partner_type,
     device: deviceFromRequest(req),
   });
   return successResponse(res, result.is_new_user ? 201 : 200, result.is_new_user ? 'Account created' : 'Logged in', result);
@@ -91,8 +82,17 @@ const logout = async (req, res) => {
 
 // POST /auth/register
 const register = async (req, res) => {
-  const { name, email, phone, password, role, partner_type: partnerType } = req.body;
-  const result = await PasswordService.register({ name, email, phone, password, role, partnerType, device: deviceFromRequest(req) });
+  const { name, email, phone, password, role, partner_type: partnerType, verification_token: verificationToken } = req.body;
+  const result = await PasswordService.register({
+    name,
+    email,
+    phone,
+    password,
+    role,
+    partnerType,
+    verificationToken,
+    device: deviceFromRequest(req),
+  });
   return successResponse(res, 201, 'Account created', result);
 };
 
@@ -123,4 +123,4 @@ const resetPassword = async (req, res) => {
   return successResponse(res, 200, 'Password reset. Please sign in.');
 };
 
-module.exports = { sendOtp, verifyOtp, social, adminLogin, refresh, logout, register, login, forgotPassword, resetPassword };
+module.exports = { config, sendOtp, verifyOtp, google, adminLogin, refresh, logout, register, login, forgotPassword, resetPassword };

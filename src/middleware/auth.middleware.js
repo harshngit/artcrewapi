@@ -27,6 +27,9 @@ const authenticate = async (req, res, next) => {
   next();
 };
 
+// Public endpoints that behave slightly differently for a signed-in caller: authenticate only when a token is sent.
+const optionalAuth = (req, res, next) => (req.headers.authorization ? authenticate(req, res, next) : next());
+
 const authorize =
   (...roles) =>
   (req, res, next) => {
@@ -37,4 +40,4 @@ const authorize =
     next();
   };
 
-module.exports = { authenticate, authorize };
+module.exports = { authenticate, optionalAuth, authorize };

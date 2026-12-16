@@ -7,9 +7,11 @@ const DEFAULT_CODE_BY_STATUS = {
   404: 'NOT_FOUND',
   409: 'CONFLICT',
   422: 'VALIDATION_ERROR',
+  413: 'FILE_TOO_LARGE',
   429: 'RATE_LIMITED',
   500: 'SERVER_ERROR',
   501: 'NOT_IMPLEMENTED',
+  502: 'UPSTREAM_ERROR',
 };
 
 const codeForStatus = (status) => DEFAULT_CODE_BY_STATUS[status] || (status >= 500 ? 'SERVER_ERROR' : 'BAD_REQUEST');

@@ -1,8 +1,11 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/me.controller');
+const discovery = require('../controllers/discovery.controller');
 const v = require('../validations/user.validation');
+const authV = require('../validations/auth.validation');
+const pv = require('../validations/partner.validation');
 const validate = require('../middleware/validate.middleware');
-const { authenticate } = require('../middleware/auth.middleware');
+const { authenticate, authorize } = require('../middleware/auth.middleware');
 
 router.use(authenticate);
 
@@ -36,7 +39,10 @@ router.use(authenticate);
  *   patch:
  *     tags: [Me]
  *     summary: Update profile
- *     description: Send only the fields to change. Changing `email` resets `is_email_verified`. Phone and role cannot be changed here.
+ *     description: |
+ *       Send only the fields to change. Changing `email` resets `is_email_verified`.
+ *       Role cannot be changed; the phone is changed with **POST /me/phone**.
+ *       `profile_image` takes a `file_url` from **POST /uploads** (kind `profile`).
  *     x-roles: [customer, vendor_owner, vendor_member, admin, support, finance]
  *     requestBody:
  *       required: true
@@ -49,8 +55,9 @@ router.use(authenticate);
  *               email: { type: string, format: email }
  *               profile_image: { type: string, format: uri, nullable: true }
  *               language: { type: string, enum: [en, hi, pa] }
+ *               area: { type: string, nullable: true, maxLength: 120, example: 'Model Town' }
  *               city_id: { type: string, format: uuid, nullable: true }
- *           example: { name: 'Harpreet Kaur', language: pa }
+ *           example: { name: 'Harpreet Kaur', language: pa, area: 'Model Town' }
  *     responses:
  *       200:
  *         description: Updated profile
@@ -95,6 +102,125 @@ router.use(authenticate);
 router.get('/', ctrl.getMe);
 router.patch('/', v.updateMe, validate, ctrl.updateMe);
 router.delete('/', v.deleteMe, validate, ctrl.deleteMe);
+
+/**
+ * @swagger
+ * /me/phone:
+ *   post:
+ *     tags: [Me]
+ *     summary: Set or change my phone (after OTP)
+ *     description: |
+ *       For Google sign-ups (no phone yet) and for changing the number. First verify the number with
+ *       **POST /auth/otp/send** + **POST /auth/otp/verify**, then send the same phone and the `verification_token` here.
+ *       Marks the phone verified. (Send your access token with /auth/otp/send too, so re-verifying your own number is allowed.)
+ *     x-roles: [customer, vendor_owner, vendor_member, admin, support, finance]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [phone, verification_token]
+ *             properties:
+ *               phone: { type: string, example: '9876543210' }
+ *               verification_token: { type: string, example: 'eyJhbGciOiJIUzI1NiIs...' }
+ *           example: { phone: '9876543210', verification_token: 'eyJhbGciOiJIUzI1NiIs...' }
+ *     responses:
+ *       200:
+ *         description: Phone saved and verified
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/Me' }
+ *             example: { success: true, message: 'Phone number verified', data: { id: '3f6c2a8e-1b7d-4c55-9a43-8f0e2d1c7b90', phone: '+919876543210', is_phone_verified: true, partner: null } }
+ *       400:
+ *         description: INVALID_VERIFICATION_TOKEN
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example: { success: false, message: 'Phone verification expired or does not match this number. Verify the phone again.', code: INVALID_VERIFICATION_TOKEN }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       409:
+ *         description: PHONE_TAKEN
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example: { success: false, message: 'This phone number is already registered', code: PHONE_TAKEN }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.post('/phone', authV.setPhone, validate, ctrl.setPhone);
+
+/**
+ * @swagger
+ * /me/favourites:
+ *   get:
+ *     tags: [Discovery]
+ *     summary: My saved partners
+ *     description: Saved partners that are still live, newest first (partners that went offline are left out).
+ *     x-roles: [customer]
+ *     responses:
+ *       200:
+ *         description: Favourites
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { type: array, items: { $ref: '#/components/schemas/PartnerCard' } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.get('/favourites', authorize('customer'), discovery.listFavourites);
+
+/**
+ * @swagger
+ * /me/favourites/{partnerId}:
+ *   parameters:
+ *     - { name: partnerId, in: path, required: true, schema: { type: string, format: uuid } }
+ *   put:
+ *     tags: [Discovery]
+ *     summary: Save a partner
+ *     description: Idempotent; saving twice is fine. Only live partners can be saved.
+ *     x-roles: [customer]
+ *     responses:
+ *       200:
+ *         description: Saved
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/SuccessEnvelope' }
+ *             example: { success: true, message: 'Saved to favourites', data: { partner_id: '8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f', favourite: true } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ *   delete:
+ *     tags: [Discovery]
+ *     summary: Remove a saved partner
+ *     description: Idempotent.
+ *     x-roles: [customer]
+ *     responses:
+ *       200:
+ *         description: Removed
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/SuccessEnvelope' }
+ *             example: { success: true, message: 'Removed from favourites', data: { partner_id: '8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f', favourite: false } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.put('/favourites/:partnerId', authorize('customer'), pv.favourite, validate, discovery.addFavourite);
+router.delete('/favourites/:partnerId', authorize('customer'), pv.favourite, validate, discovery.removeFavourite);
 
 /**
  * @swagger

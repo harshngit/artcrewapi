@@ -23,19 +23,20 @@ const servers = (serverUrls.length ? serverUrls : [`http://localhost:${port}/api
 
 // Tags in display order, grouped by module.
 // FUTURE MODULES: append their tags here in module order, e.g.
-//   { name: 'Partners', description: 'Partner profile, KYC, portfolio' },
-//   { name: 'Catalogue', description: 'Packages, sub-packages, add-ons' },
-//   { name: 'Discovery', description: 'Listing, search, availability' },
 //   { name: 'Bookings', description: 'Quote, book, accept / decline / cancel / complete' },
 //   { name: 'Payments', description: 'Advance, webhooks, invoices' },
-//   { name: 'Notifications' }, { name: 'Reviews' }, { name: 'Chat' },
-//   { name: 'Admin · Partners' }, { name: 'Admin · Bookings' }, ...
+//   { name: 'Notifications' }, { name: 'Reviews' }, { name: 'Chat' }, { name: 'Admin · Bookings' }, ...
 // Admin tags go after the app tags so the app team sees their endpoints first.
 const tags = [
-  { name: 'Auth', description: 'Register, login, password reset, tokens (app users)' },
-  { name: 'Me', description: 'Signed-in user: profile, password, sessions, addresses, preferences, push devices' },
+  { name: 'Auth', description: 'Phone OTP, register, login, Google, password reset, tokens (app users)' },
+  { name: 'Me', description: 'Signed-in user: profile, phone, password, sessions, addresses, preferences, push devices' },
+  { name: 'Partners', description: 'Partner app: my profile, submit for review, schedule, days off' },
+  { name: 'Catalogue', description: 'Partner app: packages (with events) and add-ons' },
+  { name: 'Discovery', description: 'Client app: listings, partner profile, search, availability, favourites' },
+  { name: 'Uploads', description: 'Pre-signed image uploads' },
   { name: 'Admin · Auth', description: 'Staff (admin / support / finance) login' },
   { name: 'Admin · Users', description: 'User management (admin; support is read-only)' },
+  { name: 'Admin · Partners', description: 'Partner review: approve, suspend, send back' },
 ];
 
 const definition = {
@@ -55,13 +56,19 @@ Every endpoint is under **\`/api/v1\`** and returns one JSON shape:
 \`\`\`
 
 ### Try it
-1. **POST /auth/register** (or **POST /auth/login**) and copy \`data.tokens.access_token\`.
+1. Sign up: **POST /auth/otp/send** → **POST /auth/otp/verify** (dev returns \`dev_otp\`) → **POST /auth/register** with the
+   \`verification_token\`. Or **POST /auth/login**. Copy \`data.tokens.access_token\`.
 2. Click **Authorize** (top right), paste the token, then call any 🔒 endpoint. It stays saved across reloads.
 3. Staff: **POST /auth/admin/login** with the seeded admin.
 
 ### Tokens
 - \`access_token\` lives ~15 min. On **401** call **POST /auth/refresh** once with the \`refresh_token\`; if that fails, log out.
 - Every refresh returns a **new** refresh token: always store the latest one.
+
+### Conventions
+- JSON fields are snake_case. Money is whole rupees (integers). Dates are \`YYYY-MM-DD\` and hours 0–24, both in IST.
+- Lists take \`?page=&limit=\` and return \`meta: { page, limit, total, total_pages }\`.
+- Partner types: \`studio\`, \`freelancer\` (the app's "photographer"), \`creator\`. Only \`live\` partners are public.
 
 ### Roles (\`x-roles\` on each operation)
 \`customer\` (client app), \`vendor_owner\` (partner app), \`vendor_member\`, \`admin\`, \`support\`, \`finance\` (admin panel). \`public\` = no token.

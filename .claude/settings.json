@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(npx prettier --check .github/workflows/deploy.yml 2>&1 | Select-Object -Last 3; npx --yes js-yaml .github/workflows/deploy.yml > $null; \"yaml parse exit: $LASTEXITCODE\")",
+      "PowerShell(gh --version 2>&1)",
+      "PowerShell(gh run list -R harshngit/artcrewapi -L 3 2>&1)",
+      "PowerShell(try { $runs = Invoke-RestMethod \"https://api.github.com/repos/harshngit/artcrewapi/actions/runs?per_page=1\"; $run = $runs.workflow_runs[0]; \"$\\($run.id\\) $\\($run.head_sha.Substring\\(0,7\\)\\) $\\($run.conclusion\\)\"; $jobs = Invoke-RestMethod $run.jobs_url; foreach \\($j in $jobs.jobs\\) { \"== $\\($j.name\\): $\\($j.conclusion\\)\"; $j.steps | ForEach-Object { \"   $\\($_.number\\). $\\($_.name\\) -> $\\($_.conclusion\\)\" } } } catch { \"API error: $\\($_.Exception.Message\\)\" })"
+    ]
+  }
+}

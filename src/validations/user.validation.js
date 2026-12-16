@@ -19,7 +19,8 @@ const updateMe = [
     .isIn(LANGUAGES)
     .withMessage(`language must be one of ${LANGUAGES.join(', ')}`),
   body('city_id').optional({ values: 'null' }).isUUID().withMessage('city_id must be a UUID'),
-  body('phone').not().exists().withMessage('Phone number cannot be changed here'),
+  body('area').optional({ values: 'null' }).isString().trim().isLength({ min: 2, max: 120 }).withMessage('area must be 2–120 characters'),
+  body('phone').not().exists().withMessage('Use POST /me/phone to change the phone number'),
   body('role').not().exists().withMessage('Role cannot be changed'),
 ];
 

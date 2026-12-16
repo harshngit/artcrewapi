@@ -8,6 +8,8 @@ const pool = require('../../src/config/db');
 const env = require('../../src/config/env');
 const UserModel = require('../../src/models/user.model');
 const AuthService = require('../../src/services/auth.service');
+const PhoneVerification = require('../../src/services/phoneVerification.service');
+const { normalizePhone } = require('../../src/utils/identifier');
 
 const DEFAULT_PASSWORD = 'Passw0rd123';
 
@@ -48,10 +50,10 @@ const createUser = async (role = 'customer', overrides = {}) => {
   if (role === 'vendor_owner') {
     const { rows } = await pool
       .query(
-        `INSERT INTO partners (user_id, type, city_id)
-       VALUES ($1, $2, (SELECT id FROM cities WHERE slug = 'ludhiana'))
+        `INSERT INTO partners (user_id, type, display_name, city_id)
+       VALUES ($1, $2, $3, (SELECT id FROM cities WHERE slug = 'ludhiana'))
        RETURNING id, type, status`,
-        [user.id, partnerType]
+        [user.id, partnerType, user.name]
       )
       .catch((err) => {
         // partners table arrives with migration 003; tolerate its absence for foundation-only runs.
@@ -74,4 +76,11 @@ const loginSession = async (user, app = APP_FOR_ROLE[user.role] || 'admin') => {
   return { headers: { Authorization: `Bearer ${tokens.access_token}` }, tokens };
 };
 
-module.exports = { api, app, pool, createUser, authHeader, loginSession, uniqueEmail, uniquePhone, e164, DEFAULT_PASSWORD };
+// A valid phone verification token (what POST /auth/otp/verify returns) for any phone format.
+// Invalid phones get a junk token, so validation (not token signing) decides the outcome.
+const phoneToken = (phone) => {
+  const e164Phone = normalizePhone(phone);
+  return e164Phone ? PhoneVerification.signToken(e164Phone) : 'not-a-token';
+};
+
+module.exports = { api, app, pool, createUser, authHeader, loginSession, uniqueEmail, uniquePhone, e164, phoneToken, DEFAULT_PASSWORD };

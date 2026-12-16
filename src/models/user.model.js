@@ -2,8 +2,8 @@ const pool = require('../config/db');
 
 // Everything safe to send to a client — never password_hash / provider ids.
 const PUBLIC_COLUMNS = `
-  u.id, u.name, u.phone, u.email, u.role, u.status, u.profile_image, u.language,
-  u.city_id, c.name AS city_name, u.is_phone_verified, u.is_email_verified, u.auth_provider,
+  u.id, u.name, u.phone, u.email, u.role, u.status, u.profile_image, u.language, u.area,
+  u.city_id, c.name AS city_name, u.is_phone_verified, u.phone_verified_at, u.is_email_verified, u.auth_provider,
   (u.password_hash IS NOT NULL) AS has_password,
   (u.google_id IS NOT NULL) AS google_linked, (u.apple_id IS NOT NULL) AS apple_linked,
   u.last_login_at, u.created_at, u.updated_at, u.deleted_at
@@ -19,8 +19,10 @@ const UPDATABLE = [
   'status',
   'profile_image',
   'language',
+  'area',
   'city_id',
   'is_phone_verified',
+  'phone_verified_at',
   'is_email_verified',
   'google_id',
   'apple_id',
@@ -75,8 +77,10 @@ const create = async (data, db = pool) => {
     'status',
     'profile_image',
     'language',
+    'area',
     'city_id',
     'is_phone_verified',
+    'phone_verified_at',
     'is_email_verified',
     'google_id',
     'apple_id',
