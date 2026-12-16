@@ -8,8 +8,11 @@ const mounts = [
   ['/partners', require('./partners.routes')],
   ['/search', require('./search.routes')],
   ['/uploads', require('./uploads.routes')],
+  ['/bookings', require('./bookings.routes')],
+  ['/payments', require('./payments.routes')],
   ['/admin/users', require('./adminUser.routes')],
   ['/admin/partners', require('./adminPartner.routes')],
+  ['/admin/bookings', require('./adminBooking.routes')],
 ];
 
 for (const [path, moduleRouter] of mounts) router.use(path, moduleRouter);

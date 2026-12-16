@@ -92,7 +92,20 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '1mb' }));
+// Keep the raw bytes too: payment webhooks are signed over the exact body.
+app.use(
+  express.json({
+    limit: '1mb',
+    verify: (req, res, buf) => {
+      if (req.originalUrl.startsWith('/api/v1/payments/webhook')) req.rawBody = buf.toString('utf8');
+    },
+  })
+);
+// Express 5 leaves req.body undefined when a request has no body (e.g. POST /bookings/{id}/cancel with no reason).
+app.use((req, res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
 if (!env.isTest) app.use(morgan(env.isProd ? 'combined' : 'dev'));
 
 app.get('/health', (req, res) => res.json({ success: true, message: 'OK', time: new Date().toISOString() }));

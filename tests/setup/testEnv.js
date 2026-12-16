@@ -35,7 +35,20 @@ const applyTestEnv = () => {
   process.env.UPLOAD_DIR = process.env.TEST_UPLOAD_DIR || path.join(os.tmpdir(), 'artcrew-test-uploads');
   process.env.TEST_UPLOAD_DIR = process.env.UPLOAD_DIR;
   process.env.UPLOAD_MAX_MB = '1';
-  for (const k of ['MSG91_AUTH_KEY', 'SMTP_HOST', 'GOOGLE_CLIENT_IDS', 'CORS_ORIGINS', 'ADMIN_PASSWORD']) process.env[k] = '';
+  process.env.PAYMENTS_MODE = 'mock';
+  process.env.RAZORPAY_WEBHOOK_SECRET = 'test-webhook-secret';
+  for (const k of [
+    'MSG91_AUTH_KEY',
+    'SMTP_HOST',
+    'GOOGLE_CLIENT_IDS',
+    'CORS_ORIGINS',
+    'ADMIN_PASSWORD',
+    'RAZORPAY_KEY_ID',
+    'RAZORPAY_KEY_SECRET',
+  ])
+    process.env[k] = '';
+  for (const k of ['BOOKING_ADVANCE_PERCENT', 'COMMISSION_PERCENT', 'BOOKING_HOLD_MINUTES', 'BOOKING_RESPONSE_HOURS'])
+    delete process.env[k];
 };
 
 module.exports = { applyTestEnv };

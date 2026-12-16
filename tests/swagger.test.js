@@ -72,9 +72,12 @@ describe('OpenAPI spec', () => {
       'Catalogue',
       'Discovery',
       'Uploads',
+      'Bookings',
+      'Payments',
       'Admin · Auth',
       'Admin · Users',
       'Admin · Partners',
+      'Admin · Bookings',
     ]);
     const declared = new Set(spec.tags.map((t) => t.name));
     const used = Object.values(spec.paths).flatMap((item) => METHODS.flatMap((m) => (item[m] ? item[m].tags : [])));

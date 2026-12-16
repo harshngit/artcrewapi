@@ -43,6 +43,14 @@
       "description": "Pre-signed image uploads"
     },
     {
+      "name": "Bookings",
+      "description": "Quote, hold, accept / decline, cancel, reschedule, complete, review, invoice"
+    },
+    {
+      "name": "Payments",
+      "description": "Razorpay advance payment, webhook, test mode"
+    },
+    {
       "name": "Admin · Auth",
       "description": "Staff (admin / support / finance) login"
     },
@@ -53,6 +61,10 @@
     {
       "name": "Admin · Partners",
       "description": "Partner review: approve, suspend, send back"
+    },
+    {
+      "name": "Admin · Bookings",
+      "description": "All bookings, payments and refunds"
     }
   ],
   "security": [
@@ -1868,6 +1880,681 @@
           }
         }
       },
+      "BookingInput": {
+        "type": "object",
+        "required": [
+          "partner_id",
+          "dates"
+        ],
+        "description": "Studios: one date + `start_hour` and `hours` (at least min_hours, inside opening hours), or `full_day: true`. Freelancers / creators: one or more `dates` + `package_id` (optionally `part_ids` to pick events), or no package to book at the day rate.",
+        "properties": {
+          "partner_id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f"
+          },
+          "dates": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": [
+              "2027-02-14"
+            ]
+          },
+          "package_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "part_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Events chosen inside the package; omit for all"
+          },
+          "addon_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "start_hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23,
+            "description": "Studios, hourly"
+          },
+          "hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24,
+            "description": "Studios, hourly"
+          },
+          "full_day": {
+            "type": "boolean",
+            "description": "Studios: whole opening hours at the day rate"
+          },
+          "shoot_type": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "Birthday"
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 300,
+            "example": "Hotel Park Plaza, Ferozepur Road"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "BookingItem": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "package",
+              "event",
+              "addon",
+              "hours",
+              "day"
+            ]
+          },
+          "ref_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "example": "Haldi"
+          },
+          "unit_price": {
+            "type": "integer",
+            "example": 15000
+          },
+          "quantity": {
+            "type": "integer",
+            "example": 1
+          },
+          "amount": {
+            "type": "integer",
+            "example": 15000,
+            "description": "0 on the package line when its events are priced separately"
+          }
+        }
+      },
+      "Quote": {
+        "type": "object",
+        "properties": {
+          "partner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "hourly",
+              "full_day",
+              "package",
+              "day"
+            ]
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "start_hour": {
+            "type": "integer",
+            "nullable": true
+          },
+          "hours": {
+            "type": "integer",
+            "nullable": true
+          },
+          "end_hour": {
+            "type": "integer",
+            "nullable": true
+          },
+          "package": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookingItem"
+            }
+          },
+          "subtotal": {
+            "type": "integer",
+            "example": 30000
+          },
+          "addons_total": {
+            "type": "integer",
+            "example": 1500
+          },
+          "total": {
+            "type": "integer",
+            "example": 31500
+          },
+          "advance": {
+            "type": "integer",
+            "example": 9450,
+            "description": "ceil(30% of total), paid in the app"
+          },
+          "balance": {
+            "type": "integer",
+            "example": 22050,
+            "description": "Paid to the partner directly"
+          },
+          "advance_percent": {
+            "type": "integer",
+            "example": 30
+          }
+        }
+      },
+      "Booking": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "2c4e6a80-1b3d-4f5a-9c7e-0d1f2a3b4c5d"
+          },
+          "code": {
+            "type": "string",
+            "example": "AC1042",
+            "description": "Short reference to show and say on the phone"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "held",
+              "expired",
+              "pending",
+              "confirmed",
+              "completed",
+              "cancelled"
+            ],
+            "example": "pending"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "hourly",
+              "full_day",
+              "package",
+              "day"
+            ]
+          },
+          "shoot_type": {
+            "type": "string",
+            "nullable": true,
+            "example": "Wedding"
+          },
+          "partner": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "area": {
+                "type": "string",
+                "nullable": true
+              },
+              "avatar": {
+                "type": "string",
+                "nullable": true
+              },
+              "cover": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "client": {
+            "type": "object",
+            "description": "Name and photo only; email and phone for staff",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "avatar": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "package": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": [
+              "2027-02-14"
+            ]
+          },
+          "start_hour": {
+            "type": "integer",
+            "nullable": true
+          },
+          "hours": {
+            "type": "integer",
+            "nullable": true
+          },
+          "end_hour": {
+            "type": "integer",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookingItem"
+            }
+          },
+          "subtotal": {
+            "type": "integer"
+          },
+          "addons_total": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "advance": {
+            "type": "integer"
+          },
+          "balance": {
+            "type": "integer"
+          },
+          "refund_amount": {
+            "type": "integer",
+            "example": 0
+          },
+          "hold_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true,
+            "description": "Held: pay before this"
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true
+          },
+          "respond_by": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true,
+            "description": "Pending: partner must answer before this, else auto-declined + refunded"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true
+          },
+          "cancelled_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true
+          },
+          "cancelled_by": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "client",
+              "partner",
+              "system",
+              "admin",
+              null
+            ]
+          },
+          "cancel_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "rescheduled_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z",
+            "nullable": true
+          },
+          "reviewed": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z"
+          },
+          "actions": {
+            "type": "object",
+            "description": "Which buttons to show this viewer",
+            "properties": {
+              "pay": {
+                "type": "boolean"
+              },
+              "cancel": {
+                "type": "boolean"
+              },
+              "reschedule": {
+                "type": "boolean"
+              },
+              "review": {
+                "type": "boolean"
+              },
+              "accept": {
+                "type": "boolean"
+              },
+              "decline": {
+                "type": "boolean"
+              },
+              "complete": {
+                "type": "boolean"
+              },
+              "invoice": {
+                "type": "boolean"
+              }
+            }
+          },
+          "cancel_preview": {
+            "type": "object",
+            "description": "Client, paid bookings: what a cancellation now would refund",
+            "properties": {
+              "refund_percent": {
+                "type": "integer",
+                "example": 50
+              },
+              "refund_amount": {
+                "type": "integer",
+                "example": 4725
+              }
+            }
+          },
+          "earnings": {
+            "type": "object",
+            "description": "Partner and staff only",
+            "properties": {
+              "commission_percent": {
+                "type": "number",
+                "example": 10
+              },
+              "commission": {
+                "type": "integer",
+                "example": 3150
+              },
+              "payout_from_platform": {
+                "type": "integer",
+                "example": 6300,
+                "description": "Advance kept − commission"
+              },
+              "balance_to_collect": {
+                "type": "integer",
+                "example": 22050
+              }
+            }
+          },
+          "payments": {
+            "type": "array",
+            "description": "Detail only",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "advance",
+                    "refund"
+                  ]
+                },
+                "amount": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "paid",
+                    "failed",
+                    "pending",
+                    "processed"
+                  ]
+                },
+                "method": {
+                  "type": "string",
+                  "nullable": true,
+                  "example": "upi"
+                },
+                "gateway": {
+                  "type": "string",
+                  "enum": [
+                    "razorpay",
+                    "mock"
+                  ]
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "example": "2026-12-15T10:30:00.000Z"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Checkout": {
+        "type": "object",
+        "description": "Open Razorpay Checkout with these (key_id, order_id, amount_paise, name, description, prefill). Mock mode: call POST /payments/mock/pay with order_id.",
+        "properties": {
+          "gateway": {
+            "type": "string",
+            "enum": [
+              "razorpay",
+              "mock"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "razorpay",
+              "mock"
+            ]
+          },
+          "key_id": {
+            "type": "string",
+            "nullable": true,
+            "example": "rzp_test_1DP5mmOlF5G5ag"
+          },
+          "order_id": {
+            "type": "string",
+            "example": "order_NZ3sY1aB2cD3eF"
+          },
+          "amount": {
+            "type": "integer",
+            "example": 9450,
+            "description": "Rupees"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "example": 945000
+          },
+          "currency": {
+            "type": "string",
+            "example": "INR"
+          },
+          "name": {
+            "type": "string",
+            "example": "Art Crew"
+          },
+          "description": {
+            "type": "string",
+            "example": "Advance for booking AC1042"
+          },
+          "prefill": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "contact": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Review": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Harpreet",
+            "description": "Client's first name"
+          },
+          "avatar": {
+            "type": "string",
+            "nullable": true
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "example": 5
+          },
+          "text": {
+            "type": "string",
+            "nullable": true,
+            "example": "Lovely candid shots, delivered on time."
+          },
+          "when": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-15T10:30:00.000Z"
+          }
+        }
+      },
+      "Earnings": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2027-02"
+          },
+          "commission_percent": {
+            "type": "number",
+            "example": 10
+          },
+          "bookings": {
+            "type": "integer",
+            "example": 6,
+            "description": "Paid this month and not cancelled"
+          },
+          "completed": {
+            "type": "integer",
+            "example": 2
+          },
+          "cancelled": {
+            "type": "integer",
+            "example": 1
+          },
+          "booking_value": {
+            "type": "integer",
+            "example": 180000
+          },
+          "advance_collected": {
+            "type": "integer",
+            "example": 54000,
+            "description": "Advances kept by the platform (after refunds)"
+          },
+          "commission": {
+            "type": "integer",
+            "example": 18000
+          },
+          "payout_from_platform": {
+            "type": "integer",
+            "example": 36000
+          },
+          "balance_to_collect": {
+            "type": "integer",
+            "example": 126000,
+            "description": "Paid by clients to you directly"
+          }
+        }
+      },
       "AdminPartnerRow": {
         "type": "object",
         "properties": {
@@ -2526,6 +3213,252 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/payments/verify": {
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Confirm a Razorpay payment",
+        "description": "Send the three values Razorpay Checkout returns on success. The server checks the signature and moves the\nbooking from `held` to `pending` (the partner is asked to accept). Safe to call more than once; the Razorpay\nwebhook confirms the same payment too, whichever arrives first.\n\nIf the hold ran out while paying and someone else took the time, the booking is cancelled and the\nadvance refunded in full (`status: cancelled`, `refund_amount` = advance).\n",
+        "x-roles": [
+          "customer"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "razorpay_order_id",
+                  "razorpay_payment_id",
+                  "razorpay_signature"
+                ],
+                "properties": {
+                  "razorpay_order_id": {
+                    "type": "string",
+                    "example": "order_NZ3sY1aB2cD3eF"
+                  },
+                  "razorpay_payment_id": {
+                    "type": "string",
+                    "example": "pay_NZ3tA9bC8dE7fG"
+                  },
+                  "razorpay_signature": {
+                    "type": "string",
+                    "example": "9ef4dffbfd84f1318f6739a3ce19f9d85851857ae648f114332d8401e0949a3d"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Paid; the booking is now pending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_SIGNATURE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Payment could not be verified",
+                  "code": "INVALID_SIGNATURE"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/payments/mock/pay": {
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Test mode — complete a payment without Razorpay",
+        "description": "Only while the server runs with `PAYMENTS_MODE=mock` (no Razorpay keys yet); otherwise 404.\nUse the `order_id` from **POST /bookings**. `outcome: failure` simulates a declined payment (the hold stays,\nthe client can retry). No money moves; refunds of mock payments complete instantly.\n",
+        "x-roles": [
+          "customer"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "order_id"
+                ],
+                "properties": {
+                  "order_id": {
+                    "type": "string",
+                    "example": "mock_order_3f2a9c1e5b7d4e8a9c217d4e5f6a8b90"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "success",
+                      "failure"
+                    ],
+                    "default": "success"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Paid; the booking is now pending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "description": "PAYMENT_FAILED (outcome failure)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Payment failed. You can try again while the slot is held.",
+                  "code": "PAYMENT_FAILED"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/payments/webhook": {
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Razorpay webhook (Razorpay → server)",
+        "description": "Not for the apps. Set this URL in the Razorpay dashboard → Webhooks with the secret in `RAZORPAY_WEBHOOK_SECRET`,\nevents `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`.\nChecked with the `X-Razorpay-Signature` header; each event id is applied once.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Razorpay event payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "message": "OK"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_SIGNATURE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid webhook signature",
+                  "code": "INVALID_SIGNATURE"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -3831,6 +4764,137 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/me/earnings": {
+      "get": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "My earnings for a month",
+        "description": "Bookings whose advance was paid in `month` (IST; default this month). The platform keeps the advance and pays\nout `payout_from_platform` (advance kept − commission); `balance_to_collect` is paid to you directly by clients.\n",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "2027-02"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Earnings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Earnings"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/partners/{id}/reviews": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "A partner's reviews",
+        "description": "Newest first. Only clients with a completed booking can review, so every review is from a real booking.",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          },
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reviews (meta has page, limit, total, total_pages)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Review"
+                          }
+                        },
+                        "meta": {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5298,6 +6362,897 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings/quote": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Price a booking before paying",
+        "description": "Booking-flow price. The server prices everything from the partner's current rates, packages and add-ons\nand checks the time is free. Same body as **POST /bookings**; nothing is held.\n\nTotal = package price (or the chosen events), or hourly rate × hours, or day rate (× days); plus add-ons.\nAdvance = ceil(30% of total), paid in the app. Balance = the rest, paid to the partner directly.\n",
+        "security": [],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingInput"
+              },
+              "examples": {
+                "studio": {
+                  "summary": "Studio, 3 hours",
+                  "value": {
+                    "partner_id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                    "dates": [
+                      "2027-02-14"
+                    ],
+                    "start_hour": 11,
+                    "hours": 3,
+                    "addon_ids": []
+                  }
+                },
+                "package": {
+                  "summary": "Freelancer package, two events",
+                  "value": {
+                    "partner_id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                    "dates": [
+                      "2027-02-13",
+                      "2027-02-14"
+                    ],
+                    "package_id": "5d7e9f10-2a3b-4c5d-8e9f-0a1b2c3d4e5f",
+                    "part_ids": [
+                      "6e8f0a21-3b4c-4d5e-9f0a-1b2c3d4e5f60"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Price",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Quote"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "NOT_AVAILABLE (not a working day / blocked) or SLOT_TAKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "2027-02-14 is already booked",
+                  "code": "SLOT_TAKEN"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Hold the slot and start paying the advance",
+        "description": "Re-prices and re-checks everything, **holds the time for 10 minutes** (status `held`) and creates a payment order.\nThen pay with the returned `payment`:\n- `gateway: razorpay` → open Razorpay Checkout (key_id, order_id, amount_paise…), then send its result to\n  **POST /payments/verify**.\n- `gateway: mock` (test mode, no keys yet) → **POST /payments/mock/pay** with `order_id`.\n\nOnce paid the booking is `pending` and the partner has 24 hours to accept; otherwise it is auto-declined and\nrefunded. Not paid in 10 minutes → the hold expires and the time is freed.\nTwo clients can never hold the same time: the second gets `409 SLOT_TAKEN`.\n",
+        "x-roles": [
+          "customer"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingInput"
+              },
+              "example": {
+                "partner_id": "8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f",
+                "dates": [
+                  "2027-02-14"
+                ],
+                "package_id": "5d7e9f10-2a3b-4c5d-8e9f-0a1b2c3d4e5f",
+                "addon_ids": [],
+                "shoot_type": "Birthday",
+                "location": "Model Town, Ludhiana",
+                "notes": "Cake cutting at 7 pm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Held; pay the advance next",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "booking": {
+                              "$ref": "#/components/schemas/Booking"
+                            },
+                            "payment": {
+                              "$ref": "#/components/schemas/Checkout"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Not a client account, or PHONE_NOT_VERIFIED (only when SMS verification is on)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Verify your phone number before booking",
+                  "code": "PHONE_NOT_VERIFIED"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SLOT_TAKEN or NOT_AVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "That time was just booked by someone else. Pick another slot.",
+                  "code": "SLOT_TAKEN"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "502": {
+            "description": "PAYMENT_GATEWAY_ERROR (Razorpay could not create the order; the hold is released)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Payment gateway error: Bad request",
+                  "code": "PAYMENT_GATEWAY_ERROR"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PAYMENTS_NOT_CONFIGURED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Online payments are not available yet",
+                  "code": "PAYMENTS_NOT_CONFIGURED"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "My bookings (client or partner)",
+        "description": "Client: own bookings (expired holds left out). Partner: bookings of my profile once paid.\n`scope`: `upcoming` (sorted by date), `past` (newest first), `requests` (partner: waiting for accept / decline),\n`all` (default, newest first). `from` / `to` narrow to shoot dates (calendar month view).\n",
+        "x-roles": [
+          "customer",
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "upcoming",
+                "past",
+                "requests",
+                "all"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/FromParam"
+          },
+          {
+            "$ref": "#/components/parameters/ToParam"
+          },
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bookings (meta has page, limit, total, total_pages)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Booking"
+                          }
+                        },
+                        "meta": {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings/{id}": {
+      "get": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Booking detail",
+        "description": "Everything the booking-detail screen needs, plus `actions` (which buttons to show) and `payments`.",
+        "x-roles": [
+          "customer",
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Booking",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/accept": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Accept a request (partner)",
+        "description": "`pending` → `confirmed`. Only while the request is pending (24 hours after payment).",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Only new requests can be accepted",
+                  "code": "INVALID_STATUS"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/decline": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Decline a request (partner)",
+        "description": "`pending` → `cancelled`; the client gets the full advance back. The time is freed.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "example": "Already booked offline that day"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Declined and refunded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Cancel a booking (client or partner)",
+        "description": "- **Client**, `held` (not paid yet) → released, nothing to refund.\n- **Client**, `pending` → full refund.\n- **Client**, `confirmed` → refund by policy: 100% if 7+ days before the shoot, 50% if 48 hours to 7 days,\n  nothing within 48 hours. The booking's `cancel_preview` shows the amount before cancelling.\n- **Partner**, `confirmed` → full refund to the client. (A pending request is declined instead.)\n",
+        "x-roles": [
+          "customer",
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled; `refund_amount` shows what is refunded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/reschedule": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Move a booking to other dates / time (client)",
+        "description": "Same duration and price, new free time. Allowed for `pending` and `confirmed` bookings up to 48 hours before the\nshoot. Send as many `dates` as the booking has; studios hourly may also send a new `start_hour`.\n",
+        "x-roles": [
+          "customer"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "dates"
+                ],
+                "properties": {
+                  "dates": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  },
+                  "start_hour": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 23
+                  }
+                }
+              },
+              "example": {
+                "dates": [
+                  "2027-02-21"
+                ],
+                "start_hour": 12
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Moved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/complete": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Mark the shoot done (partner)",
+        "description": "`confirmed` → `completed`, on or after the first shoot date. The client can then review.",
+        "x-roles": [
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/review": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Review a completed booking (client)",
+        "description": "Once per booking. Updates the partner's rating and review count; shows on their profile.",
+        "x-roles": [
+          "customer"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "rating"
+                ],
+                "properties": {
+                  "rating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              },
+              "example": {
+                "rating": 5,
+                "text": "Lovely candid shots, delivered on time."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Reviewed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "ALREADY_REVIEWED or INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You have already reviewed this booking",
+                  "code": "ALREADY_REVIEWED"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/bookings/{id}/invoice": {
+      "get": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Invoice / advance receipt (PDF)",
+        "description": "Available once the advance is paid. The client's copy carries their email and phone; the partner's does not.",
+        "x-roles": [
+          "customer",
+          "vendor_owner"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
@@ -7467,6 +9422,159 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/PartnerOwn"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/admin/bookings": {
+      "get": {
+        "tags": [
+          "Admin · Bookings"
+        ],
+        "summary": "All bookings",
+        "description": "Every booking, newest first, with client contact and the platform's commission. Filter by status, partner or client.",
+        "x-roles": [
+          "admin",
+          "support",
+          "finance"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "held",
+                "expired",
+                "pending",
+                "confirmed",
+                "completed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "partner_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bookings (meta has page, limit, total, total_pages)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Booking"
+                          }
+                        },
+                        "meta": {
+                          "$ref": "#/components/schemas/PaginationMeta"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/admin/bookings/{id}": {
+      "get": {
+        "tags": [
+          "Admin · Bookings"
+        ],
+        "summary": "Booking detail with payments and refunds",
+        "description": "Any booking in any status, including failed refunds that need attention (`payments[].status = failed`).",
+        "x-roles": [
+          "admin",
+          "support",
+          "finance"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Booking",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Booking"
                         }
                       }
                     }

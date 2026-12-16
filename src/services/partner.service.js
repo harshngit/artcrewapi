@@ -5,6 +5,7 @@ const audit = require('../utils/audit');
 const PartnerModel = require('../models/partner.model');
 const CatalogueModel = require('../models/catalogue.model');
 const ScheduleModel = require('../models/schedule.model');
+const ReviewModel = require('../models/review.model');
 
 // API array field → partner_tags.kind
 const TAG_FIELDS = {
@@ -91,12 +92,13 @@ const buildCards = async (partners) => {
 
 // Everything the partner-profile screen needs. `owner` adds status, private fields and the submit checklist.
 const buildDetail = async (p, { owner = false } = {}) => {
-  const [tagsById, mediaById, schedule, packages, addons] = await Promise.all([
+  const [tagsById, mediaById, schedule, packages, addons, latest] = await Promise.all([
     PartnerModel.getTags([p.id]),
     PartnerModel.getMedia([p.id]),
     ScheduleModel.getSchedule(p.id),
     CatalogueModel.listPackages([p.id], { activeOnly: !owner }),
     CatalogueModel.listAddons([p.id], { activeOnly: !owner }),
+    ReviewModel.listForPartner(p.id, { limit: 10 }),
   ]);
   const tags = tagsById[p.id] || {};
   const media = mediaById[p.id] || { cover: null, avatar: null, portfolio: [] };
@@ -121,7 +123,7 @@ const buildDetail = async (p, { owner = false } = {}) => {
     close_hour: schedule ? schedule.close_hour : null,
     packages: packages.map((k) => serializePackage(k, { owner })),
     addons: addons.map((a) => serializeAddon(a, { owner })),
-    reviews: [], // filled by the Reviews module (Phase 3)
+    reviews: latest.reviews, // newest 10; all of them via GET /partners/{id}/reviews
   };
   if (!owner) return detail;
 

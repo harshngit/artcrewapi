@@ -33,7 +33,9 @@
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.12.1",
     "nodemailer": "^10.6.7",
+    "pdfkit": "^0.15.2",
     "pg": "^8.23.1",
+    "razorpay": "^2.9.8",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
     "validator": "^13.15.35"

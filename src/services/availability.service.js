@@ -1,15 +1,15 @@
-// Which days (and, for studios, which hours) a partner can be booked.
-// Today it combines the schedule, blocked days and the clock. Bookings (Phase 3) plug in through busyFromBookings().
+// Which days (and, for studios, which hours) a partner can be booked: schedule, blocked days, bookings and the clock.
 const AppError = require('../utils/AppError');
 const { todayIst, currentHourIst, addDays, isoWeekday, daysBetween, eachDay } = require('../utils/dates');
 const PartnerModel = require('../models/partner.model');
 const ScheduleModel = require('../models/schedule.model');
+const BookingModel = require('../models/booking.model');
 
 const DEFAULT_DAYS = 30;
 const MAX_DAYS = 92;
 
-// Phase 3 hook: { 'YYYY-MM-DD': { full_day: bool, hours: [10, 11] } } from held / confirmed bookings.
-const busyFromBookings = async (/* partnerId, from, to */) => ({});
+// { 'YYYY-MM-DD': { full_day, hours: [10, 11] } } from live holds and paid bookings.
+const busyFromBookings = (partnerId, from, to) => BookingModel.busy(partnerId, from, to);
 
 const getAvailability = async (partnerId, { from, to }) => {
   const partner = await PartnerModel.findLiveById(partnerId);

@@ -1,6 +1,8 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/partner.controller');
+const bookingCtrl = require('../controllers/booking.controller');
 const v = require('../validations/partner.validation');
+const bv = require('../validations/booking.validation');
 const validate = require('../middleware/validate.middleware');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
 
@@ -573,7 +575,69 @@ router.post('/me/addons', owner, v.createAddon, validate, ctrl.createAddon);
 router.patch('/me/addons/:id', owner, v.updateAddon, validate, ctrl.updateAddon);
 router.delete('/me/addons/:id', owner, v.partnerId, validate, ctrl.deleteAddon);
 
+/**
+ * @swagger
+ * /partners/me/earnings:
+ *   get:
+ *     tags: [Partners]
+ *     summary: My earnings for a month
+ *     description: |
+ *       Bookings whose advance was paid in `month` (IST; default this month). The platform keeps the advance and pays
+ *       out `payout_from_platform` (advance kept − commission); `balance_to_collect` is paid to you directly by clients.
+ *     x-roles: [vendor_owner]
+ *     parameters:
+ *       - { name: month, in: query, schema: { type: string, example: '2027-02' } }
+ *     responses:
+ *       200:
+ *         description: Earnings
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/Earnings' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.get('/me/earnings', owner, bv.earnings, validate, bookingCtrl.earnings);
+
 // ─────────────────────────── Public (after /me so "me" is never read as an id) ───────────────────────────
+
+/**
+ * @swagger
+ * /partners/{id}/reviews:
+ *   get:
+ *     tags: [Discovery]
+ *     summary: A partner's reviews
+ *     description: Newest first. Only clients with a completed booking can review, so every review is from a real booking.
+ *     security: []
+ *     x-roles: [public]
+ *     parameters:
+ *       - $ref: '#/components/parameters/IdParam'
+ *       - $ref: '#/components/parameters/PageParam'
+ *       - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+ *     responses:
+ *       200:
+ *         description: Reviews (meta has page, limit, total, total_pages)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { type: array, items: { $ref: '#/components/schemas/Review' } }
+ *                     meta: { $ref: '#/components/schemas/PaginationMeta' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.get('/:id/reviews', bv.partnerReviews, validate, bookingCtrl.partnerReviews);
 
 /**
  * @swagger

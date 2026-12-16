@@ -34,9 +34,12 @@ const tags = [
   { name: 'Catalogue', description: 'Partner app: packages (with events) and add-ons' },
   { name: 'Discovery', description: 'Client app: listings, partner profile, search, availability, favourites' },
   { name: 'Uploads', description: 'Pre-signed image uploads' },
+  { name: 'Bookings', description: 'Quote, hold, accept / decline, cancel, reschedule, complete, review, invoice' },
+  { name: 'Payments', description: 'Razorpay advance payment, webhook, test mode' },
   { name: 'Admin · Auth', description: 'Staff (admin / support / finance) login' },
   { name: 'Admin · Users', description: 'User management (admin; support is read-only)' },
   { name: 'Admin · Partners', description: 'Partner review: approve, suspend, send back' },
+  { name: 'Admin · Bookings', description: 'All bookings, payments and refunds' },
 ];
 
 const definition = {

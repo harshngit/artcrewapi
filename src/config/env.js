@@ -109,6 +109,37 @@ const env = {
 
   google: { clientIds: list(process.env.GOOGLE_CLIENT_IDS) },
 
+  // Payment gateway for booking advances.
+  //   razorpay → real Razorpay orders (needs RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET)
+  //   mock     → no money moves; POST /payments/mock/pay completes a payment (for testing the app before keys exist)
+  //   off      → bookings cannot be paid (503)
+  // Default: razorpay when keys are set; otherwise mock in development, off in production (set PAYMENTS_MODE=mock
+  // explicitly to test on a production server).
+  payments: {
+    mode:
+      process.env.PAYMENTS_MODE || (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET ? 'razorpay' : isProd ? 'off' : 'mock'),
+    razorpay: {
+      keyId: process.env.RAZORPAY_KEY_ID || '',
+      keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+      webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+    },
+    businessName: process.env.PAYMENTS_BUSINESS_NAME || 'Art Crew',
+  },
+
+  booking: {
+    advancePercent: int(process.env.BOOKING_ADVANCE_PERCENT, 30),
+    commissionPercent: Number(process.env.COMMISSION_PERCENT || 10),
+    holdMinutes: int(process.env.BOOKING_HOLD_MINUTES, 10),
+    responseHours: int(process.env.BOOKING_RESPONSE_HOURS, 24),
+    maxDaysAhead: int(process.env.BOOKING_MAX_DAYS_AHEAD, 365),
+    // Client cancels after paying: 100% back ≥ fullDays before the shoot, partialPercent ≥ partialHours, else nothing.
+    refund: {
+      fullDays: int(process.env.CANCEL_REFUND_FULL_DAYS, 7),
+      partialHours: int(process.env.CANCEL_REFUND_PARTIAL_HOURS, 48),
+      partialPercent: int(process.env.CANCEL_REFUND_PARTIAL_PERCENT, 50),
+    },
+  },
+
   corsOrigins: list(process.env.CORS_ORIGINS),
 };
 
@@ -148,6 +179,12 @@ const validateEnv = (e) => {
   }
   if (e.isProd && e.swagger.enabled && (!e.swagger.user || !e.swagger.password)) {
     throw new Error('SWAGGER_ENABLED in production requires SWAGGER_USER and SWAGGER_PASSWORD');
+  }
+  if (e.payments) {
+    if (!['razorpay', 'mock', 'off'].includes(e.payments.mode)) throw new Error("PAYMENTS_MODE must be 'razorpay', 'mock' or 'off'");
+    if (e.payments.mode === 'razorpay' && (!e.payments.razorpay.keyId || !e.payments.razorpay.keySecret)) {
+      throw new Error('PAYMENTS_MODE=razorpay needs RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET');
+    }
   }
   if (e.storage && !['local', 's3'].includes(e.storage.driver)) {
     throw new Error("STORAGE_DRIVER must be 'local' or 's3'");
