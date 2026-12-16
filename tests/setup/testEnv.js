@@ -34,6 +34,10 @@ const applyTestEnv = () => {
   process.env.STORAGE_DRIVER = 'local';
   process.env.UPLOAD_DIR = process.env.TEST_UPLOAD_DIR || path.join(os.tmpdir(), 'artcrew-test-uploads');
   process.env.TEST_UPLOAD_DIR = process.env.UPLOAD_DIR;
+  process.env.PRIVATE_UPLOAD_DIR = process.env.TEST_PRIVATE_UPLOAD_DIR || path.join(os.tmpdir(), 'artcrew-test-private');
+  process.env.TEST_PRIVATE_UPLOAD_DIR = process.env.PRIVATE_UPLOAD_DIR;
+  process.env.KYC_ENCRYPTION_KEY = process.env.TEST_KYC_ENCRYPTION_KEY || crypto.randomBytes(32).toString('hex');
+  process.env.TEST_KYC_ENCRYPTION_KEY = process.env.KYC_ENCRYPTION_KEY;
   process.env.UPLOAD_MAX_MB = '1';
   process.env.PAYMENTS_MODE = 'mock';
   process.env.RAZORPAY_WEBHOOK_SECRET = 'test-webhook-secret';

@@ -64,6 +64,7 @@ router.get('/', authorize('admin', 'support'), v.adminListPartners, validate, ct
  *                         - $ref: '#/components/schemas/PartnerOwn'
  *                         - type: object
  *                           properties:
+ *                             kyc: { type: object, description: 'Latest KYC submission; review it at GET /admin/kyc/{submission_id}', properties: { status: { type: string, enum: [not_submitted, pending, approved, rejected] }, submission_id: { type: string, nullable: true } } }
  *                             owner: { type: object, properties: { id: { type: string }, name: { type: string }, email: { type: string }, phone: { type: string }, status: { type: string }, is_phone_verified: { type: boolean } } }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
@@ -76,7 +77,7 @@ router.get('/', authorize('admin', 'support'), v.adminListPartners, validate, ct
  *     description: |
  *       Approve after checking documents: `{ status: live, verified: true }`. Only live partners appear in the apps.
  *       Suspend: `{ status: suspended }`. Ask for changes: `{ status: draft, reason }`. Every change is audit-logged.
- *       (Document-level KYC review arrives with the KYC module.)
+ *       Freelancers and studios normally go live through **POST /admin/kyc/{id}/approve**, which also sets `verified`.
  *     x-roles: [admin]
  *     requestBody:
  *       required: true

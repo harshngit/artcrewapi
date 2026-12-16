@@ -9,6 +9,11 @@
 // Keys are folders of ids and IST days, so the bucket can be browsed and cleaned up per user / partner:
 //   users/{user_id}/profile/{YYYY-MM-DD}/{uuid}.jpg
 //   partners/{partner_id}/{avatar|cover|portfolio}/{YYYY-MM-DD}/{uuid}.jpg
+//
+// Private files (KYC documents) are never public: they get no file_url and are read through short-lived signed
+// links only (S3 pre-signed GET, or GET /api/v1/uploads/private/<key>?expires=&sig= with the local driver):
+//   kyc/{partner_id}/{doc_type}/{YYYY-MM-DD}/{uuid}.pdf|jpg|...
+// With S3 they share the bucket; the bucket policy must let the CDN read only users/* and partners/*.
 const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
@@ -26,8 +31,15 @@ const KEY_RE = new RegExp(
   `^(users/${UUID}/profile|partners/${UUID}/(portfolio|cover|avatar))/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic)$`
 );
 
+const DOC_TYPES = ['aadhaar_front', 'aadhaar_back', 'pan', 'gst_certificate', 'bank_proof'];
+const DOC_CONTENT_TYPES = { ...TYPES, 'application/pdf': 'pdf' };
+const PRIVATE_KEY_RE = new RegExp(`^kyc/${UUID}/(${DOC_TYPES.join('|')})/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic|pdf)$`);
+const VIEW_TTL_SECONDS = 5 * 60;
+
 const userPrefix = (userId) => `users/${userId}/`;
 const partnerPrefix = (partnerId) => `partners/${partnerId}/`;
+const kycPrefix = (partnerId, docType) => `kyc/${partnerId}/${docType}/`;
+const isPrivateKey = (key) => PRIVATE_KEY_RE.test(key);
 
 // kind 'profile' → the user's folder; partner images → the partner's folder (partnerId required).
 const buildKey = ({ kind, userId, partnerId, contentType }) => {
@@ -35,8 +47,18 @@ const buildKey = ({ kind, userId, partnerId, contentType }) => {
   return `${folder}/${todayIst()}/${crypto.randomUUID()}.${TYPES[contentType]}`;
 };
 
-const sign = (key, contentType, expires) =>
-  crypto.createHmac('sha256', env.jwt.secret).update(`upload:${key}:${contentType}:${expires}`).digest('hex');
+// purpose 'upload' signs a PUT (key + content type), 'view' signs a private GET.
+const sign = (key, contentType, expires, purpose = 'upload') =>
+  crypto.createHmac('sha256', env.jwt.secret).update(`${purpose}:${key}:${contentType}:${expires}`).digest('hex');
+
+const sigMatches = (expectedHex, given) => {
+  if (typeof given !== 'string') return false;
+  const a = Buffer.from(expectedHex, 'hex');
+  const b = Buffer.from(given, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+const localPath = (key) => path.join(isPrivateKey(key) ? env.storage.privateDir : env.storage.localDir, ...key.split('/'));
 
 let s3 = null;
 const s3Client = () => {
@@ -56,35 +78,37 @@ const s3Client = () => {
   return s3;
 };
 
-// partnerId: the uploader's own partner id; required for partner image kinds (the controller looks it up).
-const createUpload = async ({ kind, contentType, sizeBytes, userId, partnerId = null }) => {
+const assertSize = (sizeBytes, what) => {
   if (sizeBytes > env.storage.maxUploadBytes) {
-    throw new AppError(422, `Images can be at most ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB`, {
+    throw new AppError(422, `${what} can be at most ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB`, {
       code: 'FILE_TOO_LARGE',
       errors: [{ field: 'size_bytes', message: 'File is too large' }],
     });
   }
-  const key = buildKey({ kind, userId, partnerId, contentType });
-  const expires = Math.floor(Date.now() / 1000) + URL_TTL_SECONDS;
+};
 
-  let uploadUrl;
-  let fileUrl;
+// The pre-signed PUT for a key, for either driver.
+const presignPut = async ({ key, contentType, sizeBytes }) => {
   if (env.storage.driver === 's3') {
     const { PutObjectCommand } = require('@aws-sdk/client-s3');
     const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
-    uploadUrl = await getSignedUrl(
+    return getSignedUrl(
       s3Client(),
       new PutObjectCommand({ Bucket: env.storage.s3.bucket, Key: key, ContentType: contentType, ContentLength: sizeBytes }),
       { expiresIn: URL_TTL_SECONDS }
     );
-    fileUrl = `${env.storage.s3.publicBaseUrl}/${key}`;
-  } else {
-    uploadUrl = `${env.publicBaseUrl}/api/v1/uploads/local/${key}?expires=${expires}&sig=${sign(key, contentType, expires)}`;
-    fileUrl = `${env.publicBaseUrl}/files/${key}`;
   }
+  const expires = Math.floor(Date.now() / 1000) + URL_TTL_SECONDS;
+  return `${env.publicBaseUrl}/api/v1/uploads/local/${key}?expires=${expires}&sig=${sign(key, contentType, expires)}`;
+};
 
+// partnerId: the uploader's own partner id; required for partner image kinds (the controller looks it up).
+const createUpload = async ({ kind, contentType, sizeBytes, userId, partnerId = null }) => {
+  assertSize(sizeBytes, 'Images');
+  const key = buildKey({ kind, userId, partnerId, contentType });
+  const fileUrl = env.storage.driver === 's3' ? `${env.storage.s3.publicBaseUrl}/${key}` : `${env.publicBaseUrl}/files/${key}`;
   return {
-    upload_url: uploadUrl,
+    upload_url: await presignPut({ key, contentType, sizeBytes }),
     method: 'PUT',
     headers: { 'Content-Type': contentType },
     key,
@@ -93,12 +117,84 @@ const createUpload = async ({ kind, contentType, sizeBytes, userId, partnerId = 
   };
 };
 
-const LABELS = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/heic': 'HEIC' };
+// A KYC document upload. Returns only the key (no public URL); the app sends the key with POST /partners/me/kyc.
+const createPrivateUpload = async ({ partnerId, docType, contentType, sizeBytes }) => {
+  assertSize(sizeBytes, 'Documents');
+  const key = `${kycPrefix(partnerId, docType)}${todayIst()}/${crypto.randomUUID()}.${DOC_CONTENT_TYPES[contentType]}`;
+  return {
+    upload_url: await presignPut({ key, contentType, sizeBytes }),
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    key,
+    expires_in: URL_TTL_SECONDS,
+  };
+};
 
-// The real image type from the file's first bytes (its signature), or null when it is none of the allowed types.
-// Only real images are stored and served, whatever the file name or declared type says.
+// First bytes of a stored object (to check what it really is), or null when it does not exist.
+const readHead = async (key, bytes = 16) => {
+  if (env.storage.driver === 's3') {
+    const { GetObjectCommand } = require('@aws-sdk/client-s3');
+    try {
+      const res = await s3Client().send(new GetObjectCommand({ Bucket: env.storage.s3.bucket, Key: key, Range: `bytes=0-${bytes - 1}` }));
+      return Buffer.from(await res.Body.transformToByteArray());
+    } catch (err) {
+      if (err.name === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404) return null;
+      throw err;
+    }
+  }
+  let fh;
+  try {
+    fh = await fs.open(localPath(key), 'r');
+    const buf = Buffer.alloc(bytes);
+    const { bytesRead } = await fh.read(buf, 0, bytes, 0);
+    return buf.subarray(0, bytesRead);
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  } finally {
+    await fh?.close();
+  }
+};
+
+// A short-lived link to view one private file (admins reviewing KYC).
+const privateUrl = async (key, contentType) => {
+  if (env.storage.driver === 's3') {
+    const { GetObjectCommand } = require('@aws-sdk/client-s3');
+    const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+    return getSignedUrl(
+      s3Client(),
+      new GetObjectCommand({
+        Bucket: env.storage.s3.bucket,
+        Key: key,
+        ResponseContentType: contentType,
+        ResponseContentDisposition: 'inline',
+        ResponseCacheControl: 'private, no-store',
+      }),
+      { expiresIn: VIEW_TTL_SECONDS }
+    );
+  }
+  const expires = Math.floor(Date.now() / 1000) + VIEW_TTL_SECONDS;
+  return `${env.publicBaseUrl}/api/v1/uploads/private/${key}?expires=${expires}&sig=${sign(key, '', expires, 'view')}`;
+};
+
+// Handles GET /uploads/private/<key> (local driver only): checks the signed link, returns the file path and type.
+const openPrivateLocal = async ({ key, expires, sig }) => {
+  const invalid = () => new AppError(403, 'This link is invalid or has expired', { code: 'INVALID_FILE_URL' });
+  if (env.storage.driver !== 'local') throw new AppError(404, 'Not found', { code: 'NOT_FOUND' });
+  if (!isPrivateKey(key) || !/^\d+$/.test(String(expires)) || Number(expires) < Math.floor(Date.now() / 1000)) throw invalid();
+  if (!sigMatches(sign(key, '', expires, 'view'), sig)) throw invalid();
+  const ext = key.split('.').pop();
+  const contentType = Object.keys(DOC_CONTENT_TYPES).find((t) => DOC_CONTENT_TYPES[t] === ext);
+  return { file: localPath(key), contentType };
+};
+
+const LABELS = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/heic': 'HEIC', 'application/pdf': 'PDF' };
+
+// The real file type from its first bytes (its signature), or null when it is none of the allowed types.
+// Only real images (and PDFs, for documents) are stored and served, whatever the file name or declared type says.
 const detectType = (buf) => {
   if (buf.length < 12) return null;
+  if (buf.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
@@ -108,32 +204,34 @@ const detectType = (buf) => {
 
 // 422 INVALID_IMAGE naming what the file really is, e.g. "Declared image/png but the file is a JPEG",
 // so a client that guesses the type from the file name (see image_picker's re-encoded "scaled_x.png") is obvious.
-const typeMismatch = (declared, detected) =>
-  new AppError(
+// `allowed`: the content types this upload may be (images; plus PDF for documents).
+const typeMismatch = (declared, found, allowed = TYPES) => {
+  const detected = found && allowed[found] ? found : null;
+  const names = Object.keys(allowed).map((t) => LABELS[t]);
+  return new AppError(
     422,
     detected
       ? `Declared ${declared} but the file is a ${LABELS[detected]}. Send content_type ${detected}.`
-      : `Declared ${declared} but the file is not a JPEG, PNG, WebP or HEIC image`,
+      : `Declared ${declared} but the file is not a ${names.slice(0, -1).join(', ')} or ${names.at(-1)} file`,
     { code: 'INVALID_IMAGE', declared_type: declared, detected_type: detected }
   );
+};
 
-// Handles PUT /uploads/local/:key (local driver only). Throws AppError on any problem.
+// Handles PUT /uploads/local/<key> (local driver only). Throws AppError on any problem.
 const saveLocal = async ({ key, expires, sig, contentType, body }) => {
   const invalid = () => new AppError(403, 'Upload link is invalid or has expired. Ask for a new one.', { code: 'INVALID_UPLOAD_URL' });
   if (env.storage.driver !== 'local') throw new AppError(404, 'Not found', { code: 'NOT_FOUND' });
-  if (!KEY_RE.test(key) || !/^\d+$/.test(String(expires)) || typeof sig !== 'string') throw invalid();
+  const isPrivate = isPrivateKey(key);
+  if (!(isPrivate || KEY_RE.test(key)) || !/^\d+$/.test(String(expires))) throw invalid();
   if (Number(expires) < Math.floor(Date.now() / 1000)) throw invalid();
-
-  const expected = Buffer.from(sign(key, contentType || '', expires), 'hex');
-  const given = Buffer.from(sig, 'hex');
-  if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) throw invalid();
+  if (!sigMatches(sign(key, contentType || '', expires), sig)) throw invalid();
 
   if (!Buffer.isBuffer(body) || !body.length) throw new AppError(400, 'Empty upload', { code: 'BAD_REQUEST' });
   if (body.length > env.storage.maxUploadBytes) throw new AppError(413, 'File is too large', { code: 'FILE_TOO_LARGE' });
   const detected = detectType(body);
-  if (detected !== contentType) throw typeMismatch(contentType, detected);
+  if (detected !== contentType) throw typeMismatch(contentType, detected, isPrivate ? DOC_CONTENT_TYPES : TYPES);
 
-  const file = path.join(env.storage.localDir, ...key.split('/'));
+  const file = localPath(key);
   await fs.mkdir(path.dirname(file), { recursive: true });
   try {
     await fs.writeFile(file, body, { flag: 'wx' }); // never overwrite
@@ -141,7 +239,7 @@ const saveLocal = async ({ key, expires, sig, contentType, body }) => {
     if (err.code === 'EEXIST') throw new AppError(409, 'This upload link was already used', { code: 'ALREADY_UPLOADED' });
     throw err;
   }
-  return { key, file_url: `${env.publicBaseUrl}/files/${key}`, size_bytes: body.length };
+  return { key, ...(isPrivate ? {} : { file_url: `${env.publicBaseUrl}/files/${key}` }), size_bytes: body.length };
 };
 
 // ─────────────────────────── Ownership of saved URLs ───────────────────────────
@@ -183,8 +281,18 @@ const assertOwnUrls = (urls, prefix, { field, indexed = false, keep = [] }) => {
 
 module.exports = {
   createUpload,
+  createPrivateUpload,
   saveLocal,
+  readHead,
+  privateUrl,
+  openPrivateLocal,
   detectType,
+  typeMismatch,
+  kycPrefix,
+  isPrivateKey,
+  DOC_TYPES,
+  DOC_CONTENT_TYPES,
+  VIEW_TTL_SECONDS,
   keyFromUrl,
   assertOwnUrls,
   userPrefix,

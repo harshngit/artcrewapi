@@ -64,6 +64,8 @@ const env = {
   storage: {
     driver: process.env.STORAGE_DRIVER || 'local', // local | s3
     localDir: path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '..', '..', 'uploads')),
+    // Private files (KYC documents) with STORAGE_DRIVER=local. Never served by /files; only through signed links.
+    privateDir: path.resolve(process.env.PRIVATE_UPLOAD_DIR || path.join(__dirname, '..', '..', 'uploads-private')),
     maxUploadBytes: int(process.env.UPLOAD_MAX_MB, 10) * 1024 * 1024,
     s3: {
       bucket: process.env.S3_BUCKET,
@@ -140,6 +142,11 @@ const env = {
     },
   },
 
+  // Encrypts PAN and bank account numbers in the database: 64 hex characters (openssl rand -hex 32).
+  // KEEP A BACKUP — if this key is lost, stored PAN / account numbers cannot be read again.
+  // Unset: the app still runs, but KYC submissions are refused (503 KYC_NOT_CONFIGURED).
+  kyc: { encryptionKey: process.env.KYC_ENCRYPTION_KEY || '' },
+
   corsOrigins: list(process.env.CORS_ORIGINS),
 };
 
@@ -185,6 +192,9 @@ const validateEnv = (e) => {
     if (e.payments.mode === 'razorpay' && (!e.payments.razorpay.keyId || !e.payments.razorpay.keySecret)) {
       throw new Error('PAYMENTS_MODE=razorpay needs RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET');
     }
+  }
+  if (e.kyc && e.kyc.encryptionKey && !/^[0-9a-f]{64}$/i.test(e.kyc.encryptionKey)) {
+    throw new Error('KYC_ENCRYPTION_KEY must be 64 hex characters (openssl rand -hex 32)');
   }
   if (e.storage && !['local', 's3'].includes(e.storage.driver)) {
     throw new Error("STORAGE_DRIVER must be 'local' or 's3'");

@@ -129,4 +129,37 @@ router.post('/', authenticate, v.createUpload, validate, ctrl.createUpload);
  */
 router.put('/local/*key', express.raw({ type: () => true, limit: env.storage.maxUploadBytes + 1024 }), ctrl.putLocal);
 
+/**
+ * @swagger
+ * /uploads/private/{key}:
+ *   get:
+ *     tags: [Uploads]
+ *     summary: View a private file (KYC document) through a signed link
+ *     description: |
+ *       Do not build this URL yourself: use a `view_url` from **GET /admin/kyc/{id}**. Valid for 5 minutes.
+ *       Only exists while the server stores files locally (STORAGE_DRIVER=local); with S3 `view_url` is a
+ *       pre-signed S3 link instead. Never cached.
+ *     security: []
+ *     x-roles: [public]
+ *     parameters:
+ *       - { name: key, in: path, required: true, description: 'kyc/{partner_id}/{doc_type}/{YYYY-MM-DD}/{uuid}.pdf', schema: { type: string } }
+ *       - { name: expires, in: query, required: true, schema: { type: integer } }
+ *       - { name: sig, in: query, required: true, schema: { type: string } }
+ *     responses:
+ *       200:
+ *         description: The file
+ *         content:
+ *           application/pdf: { schema: { type: string, format: binary } }
+ *           image/jpeg: { schema: { type: string, format: binary } }
+ *       403:
+ *         description: INVALID_FILE_URL (wrong signature or expired)
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example: { success: false, message: 'This link is invalid or has expired', code: INVALID_FILE_URL }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.get('/private/*key', ctrl.getPrivate);
+
 module.exports = router;

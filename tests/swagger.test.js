@@ -69,6 +69,7 @@ describe('OpenAPI spec', () => {
       'Auth',
       'Me',
       'Partners',
+      'KYC',
       'Catalogue',
       'Discovery',
       'Uploads',
@@ -77,6 +78,7 @@ describe('OpenAPI spec', () => {
       'Admin · Auth',
       'Admin · Users',
       'Admin · Partners',
+      'Admin · KYC',
       'Admin · Bookings',
     ]);
     const declared = new Set(spec.tags.map((t) => t.name));

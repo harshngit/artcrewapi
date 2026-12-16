@@ -31,6 +31,7 @@ const tags = [
   { name: 'Auth', description: 'Phone OTP, register, login, Google, password reset, tokens (app users)' },
   { name: 'Me', description: 'Signed-in user: profile, phone, password, sessions, addresses, preferences, push devices' },
   { name: 'Partners', description: 'Partner app: my profile, submit for review, schedule, days off' },
+  { name: 'KYC', description: 'Partner app: identity and payout documents (private uploads), status' },
   { name: 'Catalogue', description: 'Partner app: packages (with events) and add-ons' },
   { name: 'Discovery', description: 'Client app: listings, partner profile, search, availability, favourites' },
   { name: 'Uploads', description: 'Pre-signed image uploads' },
@@ -39,6 +40,7 @@ const tags = [
   { name: 'Admin · Auth', description: 'Staff (admin / support / finance) login' },
   { name: 'Admin · Users', description: 'User management (admin; support is read-only)' },
   { name: 'Admin · Partners', description: 'Partner review: approve, suspend, send back' },
+  { name: 'Admin · KYC', description: 'KYC review: documents, approve, reject' },
   { name: 'Admin · Bookings', description: 'All bookings, payments and refunds' },
 ];
 

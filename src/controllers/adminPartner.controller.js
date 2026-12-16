@@ -1,4 +1,4 @@
-// Admin review of partner profiles. Full KYC review (documents) arrives in Phase 4.
+// Admin review of partner profiles. Document review is in /admin/kyc (kyc.controller.js).
 const { withTransaction } = require('../config/db');
 const AppError = require('../utils/AppError');
 const audit = require('../utils/audit');
@@ -7,6 +7,7 @@ const { getPagination, paginationMeta } = require('../utils/pagination');
 const PartnerModel = require('../models/partner.model');
 const UserModel = require('../models/user.model');
 const PartnerService = require('../services/partner.service');
+const KycModel = require('../models/kyc.model');
 
 // GET /admin/partners?status=&type=&q=&page=&limit=
 const list = async (req, res) => {
@@ -22,13 +23,15 @@ const list = async (req, res) => {
 };
 
 const ownerView = async (partner) => {
-  const [detail, owner] = await Promise.all([
+  const [detail, owner, kyc] = await Promise.all([
     PartnerService.buildDetail(partner, { owner: true }),
     UserModel.findById(partner.user_id, { includeDeleted: true }),
+    KycModel.latestForPartner(partner.id),
   ]);
   return {
     ...detail,
     verified: partner.verified,
+    kyc: { status: kyc ? kyc.status : 'not_submitted', submission_id: kyc ? kyc.id : null },
     owner: owner && {
       id: owner.id,
       name: owner.name,

@@ -6,12 +6,14 @@ const mounts = [
   ['/auth', require('./auth.routes')],
   ['/me', require('./me.routes')],
   ['/partners', require('./partners.routes')],
+  ['/partners/me/kyc', require('./kyc.routes')],
   ['/search', require('./search.routes')],
   ['/uploads', require('./uploads.routes')],
   ['/bookings', require('./bookings.routes')],
   ['/payments', require('./payments.routes')],
   ['/admin/users', require('./adminUser.routes')],
   ['/admin/partners', require('./adminPartner.routes')],
+  ['/admin/kyc', require('./adminKyc.routes')],
   ['/admin/bookings', require('./adminBooking.routes')],
 ];
 

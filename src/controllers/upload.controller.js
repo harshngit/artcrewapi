@@ -30,4 +30,22 @@ const putLocal = async (req, res) => {
   return successResponse(res, 200, 'Uploaded', data);
 };
 
-module.exports = { createUpload, putLocal };
+// GET /uploads/private/<key>?expires=&sig= — a KYC document through a signed, short-lived link (local driver).
+const getPrivate = async (req, res) => {
+  const { file, contentType } = await StorageService.openPrivateLocal({
+    key: [].concat(req.params.key).join('/'),
+    expires: req.query.expires,
+    sig: req.query.sig,
+  });
+  res.set({
+    'Content-Type': contentType,
+    'Content-Disposition': 'inline',
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  return res.sendFile(file, (err) => {
+    if (err && !res.headersSent) res.status(404).json({ success: false, message: 'File not found', code: 'NOT_FOUND' });
+  });
+};
+
+module.exports = { createUpload, putLocal, getPrivate };

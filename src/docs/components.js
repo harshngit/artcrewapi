@@ -614,6 +614,130 @@ const schemas = {
       expires_in: { type: 'integer', example: 900 },
     },
   },
+  // ── Phase 4: KYC ──
+  KycUploadTicket: {
+    type: 'object',
+    description: 'Private upload: no file_url. Send `key` in `documents` on POST /partners/me/kyc.',
+    properties: {
+      upload_url: {
+        type: 'string',
+        example: 'https://artcrew-media.s3.ap-south-1.amazonaws.com/kyc/0b6a...4a5b/pan/2026-12-17/8b3c...pdf?X-Amz-...',
+      },
+      method: { type: 'string', example: 'PUT' },
+      headers: { type: 'object', additionalProperties: { type: 'string' }, example: { 'Content-Type': 'application/pdf' } },
+      key: { type: 'string', example: 'kyc/0b6a5f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b/pan/2026-12-17/8b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e.pdf' },
+      expires_in: { type: 'integer', example: 900 },
+    },
+  },
+  KycOwn: {
+    type: 'object',
+    properties: {
+      status: { type: 'string', enum: ['not_submitted', 'pending', 'approved', 'rejected'] },
+      can_submit: { type: 'boolean', description: 'true when nothing is submitted yet or the last submission was rejected' },
+      rejection_reason: { type: 'string', nullable: true },
+      submitted_at: { type: 'string', format: 'date-time', nullable: true },
+      reviewed_at: { type: 'string', format: 'date-time', nullable: true },
+      details: {
+        type: 'object',
+        nullable: true,
+        properties: {
+          legal_name: { type: 'string', example: 'Harpreet Singh' },
+          aadhaar: { type: 'string', example: 'XXXX XXXX 0124' },
+          pan: { type: 'string', example: 'XXXXXX234F' },
+          gstin: { type: 'string', nullable: true },
+          payout_method: { type: 'string', enum: ['bank', 'upi'] },
+          bank_account_name: { type: 'string', nullable: true },
+          bank_account: { type: 'string', nullable: true, example: 'XXXXXXXX6789' },
+          bank_ifsc: { type: 'string', nullable: true, example: 'HDFC0001234' },
+          upi_id: { type: 'string', nullable: true },
+        },
+      },
+      documents: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            doc_type: { type: 'string', example: 'pan' },
+            label: { type: 'string', example: 'PAN card' },
+            content_type: { type: 'string', example: 'application/pdf' },
+            uploaded_at: { type: 'string', format: 'date-time' },
+          },
+        },
+      },
+    },
+  },
+  AdminKycRow: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      status: { type: 'string', enum: ['pending', 'approved', 'rejected'] },
+      legal_name: { type: 'string' },
+      payout_method: { type: 'string', enum: ['bank', 'upi'] },
+      has_gstin: { type: 'boolean' },
+      submitted_at: { type: 'string', format: 'date-time' },
+      reviewed_at: { type: 'string', format: 'date-time', nullable: true },
+      rejection_reason: { type: 'string', nullable: true },
+      partner: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          display_name: { type: 'string' },
+          type: { type: 'string' },
+          status: { type: 'string' },
+          verified: { type: 'boolean' },
+        },
+      },
+      owner: {
+        type: 'object',
+        properties: { id: { type: 'string' }, name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' } },
+      },
+    },
+  },
+  AdminKycDetail: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      status: { type: 'string', enum: ['pending', 'approved', 'rejected'] },
+      partner: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          display_name: { type: 'string' },
+          type: { type: 'string' },
+          status: { type: 'string' },
+          verified: { type: 'boolean' },
+        },
+      },
+      legal_name: { type: 'string' },
+      aadhaar: { type: 'string', example: 'XXXX XXXX 0124', description: 'Only the last 4 digits are ever stored' },
+      pan: { type: 'string', example: 'ABCPS1234F' },
+      gstin: { type: 'string', nullable: true },
+      payout_method: { type: 'string', enum: ['bank', 'upi'] },
+      bank_account_name: { type: 'string', nullable: true },
+      bank_account_number: { type: 'string', nullable: true, example: '50100123456789' },
+      bank_ifsc: { type: 'string', nullable: true },
+      upi_id: { type: 'string', nullable: true },
+      rejection_reason: { type: 'string', nullable: true },
+      submitted_at: { type: 'string', format: 'date-time' },
+      reviewed_at: { type: 'string', format: 'date-time', nullable: true },
+      reviewed_by: { type: 'string', format: 'uuid', nullable: true },
+      documents: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            doc_type: { type: 'string', example: 'pan' },
+            label: { type: 'string', example: 'PAN card' },
+            content_type: { type: 'string', example: 'application/pdf' },
+            key: { type: 'string' },
+            view_url: { type: 'string', description: 'Signed link, valid view_expires_in seconds' },
+            uploaded_at: { type: 'string', format: 'date-time' },
+          },
+        },
+      },
+      view_expires_in: { type: 'integer', example: 300 },
+    },
+  },
   // ── Phase 3: bookings + payments ──
   BookingInput: {
     type: 'object',
