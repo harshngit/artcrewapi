@@ -5,17 +5,35 @@
 //                                    The "pre-signed" URL is PUT /api/v1/uploads/local/<key>?expires=&sig= (HMAC).
 //   STORAGE_DRIVER=s3               a real S3 / Cloudflare R2 pre-signed PUT; files served from S3_PUBLIC_BASE_URL (CDN).
 // The app code is identical for both.
+//
+// Keys are folders of ids and IST days, so the bucket can be browsed and cleaned up per user / partner:
+//   users/{user_id}/profile/{YYYY-MM-DD}/{uuid}.jpg
+//   partners/{partner_id}/{avatar|cover|portfolio}/{YYYY-MM-DD}/{uuid}.jpg
 const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
 
 const env = require('../config/env');
 const AppError = require('../utils/AppError');
+const { todayIst } = require('../utils/dates');
 
 const URL_TTL_SECONDS = 15 * 60;
 const KINDS = ['portfolio', 'cover', 'avatar', 'profile'];
+const PARTNER_KINDS = ['portfolio', 'cover', 'avatar'];
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };
-const KEY_RE = /^(portfolio|cover|avatar|profile)-[0-9a-f-]{36}\.(jpg|png|webp|heic)$/;
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const KEY_RE = new RegExp(
+  `^(users/${UUID}/profile|partners/${UUID}/(portfolio|cover|avatar))/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic)$`
+);
+
+const userPrefix = (userId) => `users/${userId}/`;
+const partnerPrefix = (partnerId) => `partners/${partnerId}/`;
+
+// kind 'profile' → the user's folder; partner images → the partner's folder (partnerId required).
+const buildKey = ({ kind, userId, partnerId, contentType }) => {
+  const folder = kind === 'profile' ? `${userPrefix(userId)}profile` : `${partnerPrefix(partnerId)}${kind}`;
+  return `${folder}/${todayIst()}/${crypto.randomUUID()}.${TYPES[contentType]}`;
+};
 
 const sign = (key, contentType, expires) =>
   crypto.createHmac('sha256', env.jwt.secret).update(`upload:${key}:${contentType}:${expires}`).digest('hex');
@@ -38,14 +56,15 @@ const s3Client = () => {
   return s3;
 };
 
-const createUpload = async ({ kind, contentType, sizeBytes }) => {
+// partnerId: the uploader's own partner id; required for partner image kinds (the controller looks it up).
+const createUpload = async ({ kind, contentType, sizeBytes, userId, partnerId = null }) => {
   if (sizeBytes > env.storage.maxUploadBytes) {
     throw new AppError(422, `Images can be at most ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB`, {
       code: 'FILE_TOO_LARGE',
       errors: [{ field: 'size_bytes', message: 'File is too large' }],
     });
   }
-  const key = `${kind}-${crypto.randomUUID()}.${TYPES[contentType]}`;
+  const key = buildKey({ kind, userId, partnerId, contentType });
   const expires = Math.floor(Date.now() / 1000) + URL_TTL_SECONDS;
 
   let uploadUrl;
@@ -114,9 +133,10 @@ const saveLocal = async ({ key, expires, sig, contentType, body }) => {
   const detected = detectType(body);
   if (detected !== contentType) throw typeMismatch(contentType, detected);
 
-  await fs.mkdir(env.storage.localDir, { recursive: true });
+  const file = path.join(env.storage.localDir, ...key.split('/'));
+  await fs.mkdir(path.dirname(file), { recursive: true });
   try {
-    await fs.writeFile(path.join(env.storage.localDir, key), body, { flag: 'wx' }); // never overwrite
+    await fs.writeFile(file, body, { flag: 'wx' }); // never overwrite
   } catch (err) {
     if (err.code === 'EEXIST') throw new AppError(409, 'This upload link was already used', { code: 'ALREADY_UPLOADED' });
     throw err;
@@ -124,4 +144,54 @@ const saveLocal = async ({ key, expires, sig, contentType, body }) => {
   return { key, file_url: `${env.publicBaseUrl}/files/${key}`, size_bytes: body.length };
 };
 
-module.exports = { createUpload, saveLocal, detectType, KINDS, TYPES, URL_TTL_SECONDS };
+// ─────────────────────────── Ownership of saved URLs ───────────────────────────
+
+// Where our files are served from: the CDN in front of S3, and /files on this server (local driver, or files
+// uploaded before the switch to S3).
+const storageBases = () =>
+  [env.storage.s3.publicBaseUrl, `${env.publicBaseUrl}/files`].filter(Boolean).map((b) => {
+    const u = new URL(b);
+    return { origin: u.origin, path: u.pathname.replace(/\/$/, '') };
+  });
+
+// The object key when the URL points at our storage, otherwise null (an outside URL such as a Google photo).
+// URL parsing normalises "a/../b", so a key cannot climb out of a folder.
+const keyFromUrl = (url) => {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const base = storageBases().find((b) => b.origin === u.origin && u.pathname.startsWith(`${b.path}/`));
+  return base ? decodeURIComponent(u.pathname.slice(base.path.length + 1)) : null;
+};
+
+// Rejects URLs of our storage that are outside `prefix` (someone else's folder), so nobody can show another
+// user's or partner's photos as their own. URLs in `keep` (already saved on the record) always pass.
+const assertOwnUrls = (urls, prefix, { field, indexed = false, keep = [] }) => {
+  const errors = [];
+  urls.forEach((url, i) => {
+    if (!url || keep.includes(url)) return;
+    const key = keyFromUrl(url);
+    if (key !== null && !key.startsWith(prefix)) {
+      errors.push({ field: indexed ? `${field}[${i}]` : field, message: 'This image was not uploaded by you' });
+    }
+  });
+  if (errors.length) throw new AppError(422, 'Use images you uploaded yourself (POST /uploads)', { code: 'FOREIGN_IMAGE', errors });
+};
+
+module.exports = {
+  createUpload,
+  saveLocal,
+  detectType,
+  keyFromUrl,
+  assertOwnUrls,
+  userPrefix,
+  partnerPrefix,
+  KINDS,
+  PARTNER_KINDS,
+  TYPES,
+  KEY_RE,
+  URL_TTL_SECONDS,
+};
