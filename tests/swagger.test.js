@@ -11,7 +11,7 @@ const collectRoutes = () => {
     for (const layer of router.stack) {
       if (!layer.route) continue; // router.use(...) middleware
       const sub = layer.route.path === '/' ? '' : layer.route.path;
-      const full = `${base}${sub}`.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+      const full = `${base}${sub}`.replace(/[:*]([A-Za-z0-9_]+)/g, '{$1}'); // :id and *key (wildcard) params
       for (const method of Object.keys(layer.route.methods)) {
         if (METHODS.includes(method)) routes.add(`${method.toUpperCase()} ${full}`);
       }

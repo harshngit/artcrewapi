@@ -127,6 +127,7 @@ router.get('/', v.listPartners, validate, ctrl.list);
  *       Every sign-up step saves through this call ("About you", "Studio details", "Your work", "Pricing").
  *       Send only what changes; lists replace the whole list. Images are URLs from **POST /uploads**.
  *       Fields for another partner type → 422 (e.g. `hourly_rate` on a freelancer).
+ *       Our image URLs from another user's or partner's folder → 422 `FOREIGN_IMAGE`.
  *     x-roles: [vendor_owner]
  *     requestBody:
  *       required: true

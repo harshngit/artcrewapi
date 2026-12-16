@@ -598,12 +598,19 @@ const schemas = {
     properties: {
       upload_url: {
         type: 'string',
-        example: 'https://api.artcrew.in/api/v1/uploads/local/portfolio-6f1c...jpg?expires=1767000000&sig=ab12...',
+        example: 'https://artcrew-media.s3.ap-south-1.amazonaws.com/partners/0b6a...4a5b/portfolio/2026-12-17/6f1c...jpg?X-Amz-...',
       },
       method: { type: 'string', example: 'PUT' },
       headers: { type: 'object', additionalProperties: { type: 'string' }, example: { 'Content-Type': 'image/jpeg' } },
-      key: { type: 'string', example: 'portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg' },
-      file_url: { type: 'string', example: 'https://api.artcrew.in/files/portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg' },
+      key: {
+        type: 'string',
+        example: 'partners/0b6a5f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b/portfolio/2026-12-17/6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg',
+      },
+      file_url: {
+        type: 'string',
+        example:
+          'https://cdn.artcrew.in/partners/0b6a5f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b/portfolio/2026-12-17/6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg',
+      },
       expires_in: { type: 'integer', example: 900 },
     },
   },

@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "docs:export": "node scripts/export-openapi.js"
+    "docs:export": "node scripts/export-openapi.js",
+    "storage:organize": "node scripts/organize-storage.js"
   },
   "engines": {
     "node": ">=20"

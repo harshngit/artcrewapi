@@ -20,7 +20,12 @@ const router = express.Router();
  *          or `profile_image` on PATCH /me.
  *
  *       JPEG, PNG, WebP or HEIC, up to 10 MB (UPLOAD_MAX_MB). The URL expires in 15 minutes and works once.
- *       `kind`: `portfolio`, `cover`, `avatar` (partner images) or `profile` (user photo).
+ *       `kind`: `portfolio`, `cover`, `avatar` (partner images — needs your partner profile) or `profile` (user photo).
+ *
+ *       Files are stored in the uploader's own folder, by IST day:
+ *       `users/{user_id}/profile/{YYYY-MM-DD}/{uuid}.jpg` and
+ *       `partners/{partner_id}/{portfolio|cover|avatar}/{YYYY-MM-DD}/{uuid}.jpg`.
+ *       PATCH /me and PATCH /partners/me only accept our image URLs from your own folder (422 FOREIGN_IMAGE).
  *     x-roles: [customer, vendor_owner, vendor_member, admin, support, finance]
  *     requestBody:
  *       required: true
@@ -46,6 +51,12 @@ const router = express.Router();
  *                   properties:
  *                     data: { $ref: '#/components/schemas/UploadTicket' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404:
+ *         description: PARTNER_NOT_FOUND — partner image kinds need a partner profile (POST /partners/me first)
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example: { success: false, message: 'You have no partner profile yet', code: PARTNER_NOT_FOUND }
  *       422:
  *         description: Validation or FILE_TOO_LARGE
  *         content:
@@ -69,7 +80,7 @@ router.post('/', authenticate, v.createUpload, validate, ctrl.createUpload);
  *     security: []
  *     x-roles: [public]
  *     parameters:
- *       - { name: key, in: path, required: true, schema: { type: string } }
+ *       - { name: key, in: path, required: true, description: 'Object key with folders, e.g. partners/{id}/portfolio/2026-12-17/{uuid}.jpg', schema: { type: string } }
  *       - { name: expires, in: query, required: true, schema: { type: integer } }
  *       - { name: sig, in: query, required: true, schema: { type: string } }
  *     requestBody:
@@ -85,7 +96,7 @@ router.post('/', authenticate, v.createUpload, validate, ctrl.createUpload);
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/SuccessEnvelope' }
- *             example: { success: true, message: Uploaded, data: { key: 'portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg', file_url: 'https://api.artcrew.in/files/portfolio-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg', size_bytes: 845120 } }
+ *             example: { success: true, message: Uploaded, data: { key: 'partners/0b6a5f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b/portfolio/2026-12-17/6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg', file_url: 'https://api.artcrew.in/files/partners/0b6a5f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b/portfolio/2026-12-17/6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f.jpg', size_bytes: 845120 } }
  *       400: { $ref: '#/components/responses/BadRequest' }
  *       403:
  *         description: INVALID_UPLOAD_URL (wrong signature, expired, or Content-Type differs)
@@ -116,6 +127,6 @@ router.post('/', authenticate, v.createUpload, validate, ctrl.createUpload);
  *             example: { success: false, message: 'Declared image/png but the file is a JPEG. Send content_type image/jpeg.', code: INVALID_IMAGE, declared_type: image/png, detected_type: image/jpeg }
  *       500: { $ref: '#/components/responses/ServerError' }
  */
-router.put('/local/:key', express.raw({ type: () => true, limit: env.storage.maxUploadBytes + 1024 }), ctrl.putLocal);
+router.put('/local/*key', express.raw({ type: () => true, limit: env.storage.maxUploadBytes + 1024 }), ctrl.putLocal);
 
 module.exports = router;

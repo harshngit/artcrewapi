@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const env = require('../src/config/env');
 const SearchService = require('../src/services/search.service');
+const { todayIst } = require('../src/utils/dates');
 const { api, pool, createUser, loginSession } = require('./helpers');
 
 const photos = ['https://cdn.example.com/1.jpg', 'https://cdn.example.com/2.jpg', 'https://cdn.example.com/3.jpg'];
@@ -109,11 +110,16 @@ describe('GET /search', () => {
 describe('uploads (local driver)', () => {
   const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 1)]);
   let headers;
+  let owner;
+  let ownPartner;
 
   beforeAll(async () => {
-    const { user } = await createUser('vendor_owner');
-    headers = (await loginSession(user)).headers;
+    ({ user: owner, partner: ownPartner } = await createUser('vendor_owner'));
+    headers = (await loginSession(owner)).headers;
   });
+
+  const ticket = async (h, kind) =>
+    (await api.post('/uploads').set(h).send({ kind, content_type: 'image/jpeg', size_bytes: JPEG.length })).body.data;
 
   // Turns an absolute upload_url into a path supertest can call.
   const localPath = (url) => url.replace(env.publicBaseUrl, '');
@@ -123,12 +129,13 @@ describe('uploads (local driver)', () => {
     expect(ticket.status).toBe(201);
     const t = ticket.body.data;
     expect(t).toMatchObject({ method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, expires_in: 900 });
-    expect(t.key).toMatch(/^portfolio-[0-9a-f-]{36}\.jpg$/);
+    expect(t.key).toMatch(new RegExp(`^partners/${ownPartner.id}/portfolio/${todayIst()}/[0-9a-f-]{36}\\.jpg$`));
     expect(t.file_url).toBe(`${env.publicBaseUrl}/files/${t.key}`);
 
     const put = await api.raw().put(localPath(t.upload_url)).set('Content-Type', 'image/jpeg').send(JPEG);
     expect(put.status).toBe(200);
-    expect(fs.existsSync(path.join(env.storage.localDir, t.key))).toBe(true);
+    expect(put.body.data.key).toBe(t.key);
+    expect(fs.existsSync(path.join(env.storage.localDir, ...t.key.split('/')))).toBe(true);
 
     const served = await api.raw().get(`/files/${t.key}`);
     expect(served.status).toBe(200);
@@ -175,6 +182,55 @@ describe('uploads (local driver)', () => {
     const ok = (await api.post('/uploads').set(headers).send({ kind: 'profile', content_type: 'image/jpeg', size_bytes: JPEG.length })).body
       .data;
     expect((await api.raw().put(localPath(ok.upload_url)).set('Content-Type', 'image/jpeg').send(JPEG)).status).toBe(200);
+  });
+
+  test('profile photos go to the user folder; partner kinds need a partner profile', async () => {
+    const { user: client } = await createUser('customer');
+    const h = (await loginSession(client)).headers;
+    expect((await ticket(h, 'profile')).key).toMatch(new RegExp(`^users/${client.id}/profile/${todayIst()}/[0-9a-f-]{36}\\.jpg$`));
+
+    const res = await api.post('/uploads').set(h).send({ kind: 'portfolio', content_type: 'image/jpeg', size_bytes: JPEG.length });
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('PARTNER_NOT_FOUND');
+  });
+
+  test('a key outside the folder layout is refused, even with a valid signature', async () => {
+    const t = await ticket(headers, 'cover');
+    const forged = localPath(t.upload_url).replace(t.key, `../${t.key}`);
+    expect((await api.raw().put(forged).set('Content-Type', 'image/jpeg').send(JPEG)).status).not.toBe(200);
+  });
+
+  test('PATCH only accepts our images from your own folder (FOREIGN_IMAGE)', async () => {
+    const { user: other } = await createUser('vendor_owner');
+    const otherHeaders = (await loginSession(other)).headers;
+    const theirs = (await ticket(otherHeaders, 'portfolio')).file_url;
+    const mine = await Promise.all([1, 2, 3].map(() => ticket(headers, 'portfolio').then((t) => t.file_url)));
+
+    const stolen = await api
+      .patch('/partners/me')
+      .set(headers)
+      .send({ portfolio: [mine[0], theirs] });
+    expect(stolen.status).toBe(422);
+    expect(stolen.body).toMatchObject({ code: 'FOREIGN_IMAGE', errors: [{ field: 'portfolio[1]' }] });
+
+    const cover = await api.patch('/partners/me').set(headers).send({ cover_url: theirs });
+    expect(cover.body.code).toBe('FOREIGN_IMAGE');
+
+    // own folder and outside URLs (not our storage) are fine
+    expect(
+      (
+        await api
+          .patch('/partners/me')
+          .set(headers)
+          .send({ portfolio: [...mine, 'https://cdn.example.com/x.jpg'] })
+      ).status
+    ).toBe(200);
+
+    const { user: client } = await createUser('customer');
+    const ch = (await loginSession(client)).headers;
+    expect((await api.patch('/me').set(ch).send({ profile_image: theirs })).body.code).toBe('FOREIGN_IMAGE');
+    const own = (await ticket(ch, 'profile')).file_url;
+    expect((await api.patch('/me').set(ch).send({ profile_image: own })).status).toBe(200);
   });
 
   test('too large, bad type, or no token', async () => {

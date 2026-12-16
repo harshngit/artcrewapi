@@ -6,6 +6,7 @@ const PartnerModel = require('../models/partner.model');
 const CatalogueModel = require('../models/catalogue.model');
 const ScheduleModel = require('../models/schedule.model');
 const ReviewModel = require('../models/review.model');
+const StorageService = require('./storage.service');
 
 // API array field → partner_tags.kind
 const TAG_FIELDS = {
@@ -182,8 +183,21 @@ const assertFieldsFitType = (type, body) => {
   if (errors.length) throw new AppError(422, 'Some fields do not apply to your partner type', { code: 'VALIDATION_ERROR', errors });
 };
 
+// Images from our storage must come from this partner's own folder. Ones already on the profile stay allowed
+// (photos saved before the folder layout), so re-sending the current list never fails.
+const assertOwnMedia = async (partner, body) => {
+  if (body.cover_url === undefined && body.avatar_url === undefined && body.portfolio === undefined) return;
+  const current = (await PartnerModel.getMedia([partner.id]))[partner.id] || { cover: null, avatar: null, portfolio: [] };
+  const keep = [current.cover, current.avatar, ...current.portfolio].filter(Boolean);
+  const prefix = StorageService.partnerPrefix(partner.id);
+  if (body.cover_url) StorageService.assertOwnUrls([body.cover_url], prefix, { field: 'cover_url', keep });
+  if (body.avatar_url) StorageService.assertOwnUrls([body.avatar_url], prefix, { field: 'avatar_url', keep });
+  if (body.portfolio) StorageService.assertOwnUrls(body.portfolio, prefix, { field: 'portfolio', indexed: true, keep });
+};
+
 // Applies a PATCH body to a partner inside one transaction: columns, tags and media.
 const applyProfile = async (partner, body, db) => {
+  await assertOwnMedia(partner, body);
   const columns = {};
   for (const c of PartnerModel.PROFILE_COLUMNS) if (body[c] !== undefined) columns[c] = body[c];
   await PartnerModel.updateProfile(partner.id, columns, db);

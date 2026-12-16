@@ -42,7 +42,8 @@ router.use(authenticate);
  *     description: |
  *       Send only the fields to change. Changing `email` resets `is_email_verified`.
  *       Role cannot be changed; the phone is changed with **POST /me/phone**.
- *       `profile_image` takes a `file_url` from **POST /uploads** (kind `profile`).
+ *       `profile_image` takes a `file_url` from **POST /uploads** (kind `profile`); our image URLs from
+ *       someone else's folder → 422 `FOREIGN_IMAGE`.
  *     x-roles: [customer, vendor_owner, vendor_member, admin, support, finance]
  *     requestBody:
  *       required: true

@@ -3,6 +3,7 @@ const UserModel = require('../models/user.model');
 const PartnerModel = require('../models/partner.model');
 const PasswordService = require('../services/password.service');
 const PhoneVerification = require('../services/phoneVerification.service');
+const StorageService = require('../services/storage.service');
 const { publicUser, publicPartner } = require('../utils/serializers');
 const SessionModel = require('../models/session.model');
 const DeviceModel = require('../models/device.model');
@@ -38,6 +39,12 @@ const updateMe = async (req, res) => {
   if (!Object.keys(fields).length) throw new AppError(400, 'Nothing to update');
 
   const current = await UserModel.findById(req.user.id);
+  if (fields.profile_image) {
+    StorageService.assertOwnUrls([fields.profile_image], StorageService.userPrefix(req.user.id), {
+      field: 'profile_image',
+      keep: [current.profile_image],
+    });
+  }
   if (fields.email !== undefined && fields.email !== current.email) {
     const taken = await UserModel.findBy('email', fields.email);
     if (taken) throw new AppError(409, 'This email is already used by another account');
