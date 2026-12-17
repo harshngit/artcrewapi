@@ -10,9 +10,10 @@
 //   users/{user_id}/profile/{YYYY-MM-DD}/{uuid}.jpg
 //   partners/{partner_id}/{avatar|cover|portfolio}/{YYYY-MM-DD}/{uuid}.jpg
 //
-// Private files (KYC documents) are never public: they get no file_url and are read through short-lived signed
+// Private files (KYC documents, chat photos) are never public: they get no file_url and are read through short-lived signed
 // links only (S3 pre-signed GET, or GET /api/v1/uploads/private/<key>?expires=&sig= with the local driver):
 //   kyc/{partner_id}/{doc_type}/{YYYY-MM-DD}/{uuid}.pdf|jpg|...
+//   chats/{booking_id}/{YYYY-MM-DD}/{uuid}.jpg
 // With S3 they share the bucket; the bucket policy must let the CDN read only users/* and partners/*.
 const crypto = require('crypto');
 const fs = require('fs/promises');
@@ -33,13 +34,17 @@ const KEY_RE = new RegExp(
 
 const DOC_TYPES = ['aadhaar_front', 'aadhaar_back', 'pan', 'gst_certificate', 'bank_proof'];
 const DOC_CONTENT_TYPES = { ...TYPES, 'application/pdf': 'pdf' };
-const PRIVATE_KEY_RE = new RegExp(`^kyc/${UUID}/(${DOC_TYPES.join('|')})/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic|pdf)$`);
+const KYC_KEY_RE = new RegExp(`^kyc/${UUID}/(${DOC_TYPES.join('|')})/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic|pdf)$`);
+const CHAT_KEY_RE = new RegExp(`^chats/${UUID}/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic)$`);
 const VIEW_TTL_SECONDS = 5 * 60;
 
 const userPrefix = (userId) => `users/${userId}/`;
 const partnerPrefix = (partnerId) => `partners/${partnerId}/`;
 const kycPrefix = (partnerId, docType) => `kyc/${partnerId}/${docType}/`;
-const isPrivateKey = (key) => PRIVATE_KEY_RE.test(key);
+const chatPrefix = (bookingId) => `chats/${bookingId}/`;
+const isPrivateKey = (key) => KYC_KEY_RE.test(key) || CHAT_KEY_RE.test(key);
+// What a private key may contain: documents can be PDFs, chat photos are images only.
+const allowedTypes = (key) => (KYC_KEY_RE.test(key) ? DOC_CONTENT_TYPES : TYPES);
 
 // kind 'profile' → the user's folder; partner images → the partner's folder (partnerId required).
 const buildKey = ({ kind, userId, partnerId, contentType }) => {
@@ -118,6 +123,19 @@ const createUpload = async ({ kind, contentType, sizeBytes, userId, partnerId = 
 };
 
 // A KYC document upload. Returns only the key (no public URL); the app sends the key with POST /partners/me/kyc.
+// A chat photo upload: private, viewed by the booking's two parties through signed links.
+const createChatUpload = async ({ bookingId, contentType, sizeBytes }) => {
+  assertSize(sizeBytes, 'Images');
+  const key = `${chatPrefix(bookingId)}${todayIst()}/${crypto.randomUUID()}.${TYPES[contentType]}`;
+  return {
+    upload_url: await presignPut({ key, contentType, sizeBytes }),
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    key,
+    expires_in: URL_TTL_SECONDS,
+  };
+};
+
 const createPrivateUpload = async ({ partnerId, docType, contentType, sizeBytes }) => {
   assertSize(sizeBytes, 'Documents');
   const key = `${kycPrefix(partnerId, docType)}${todayIst()}/${crypto.randomUUID()}.${DOC_CONTENT_TYPES[contentType]}`;
@@ -157,7 +175,7 @@ const readHead = async (key, bytes = 16) => {
 };
 
 // A short-lived link to view one private file (admins reviewing KYC).
-const privateUrl = async (key, contentType) => {
+const privateUrl = async (key, contentType, ttl = VIEW_TTL_SECONDS) => {
   if (env.storage.driver === 's3') {
     const { GetObjectCommand } = require('@aws-sdk/client-s3');
     const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -170,10 +188,10 @@ const privateUrl = async (key, contentType) => {
         ResponseContentDisposition: 'inline',
         ResponseCacheControl: 'private, no-store',
       }),
-      { expiresIn: VIEW_TTL_SECONDS }
+      { expiresIn: ttl }
     );
   }
-  const expires = Math.floor(Date.now() / 1000) + VIEW_TTL_SECONDS;
+  const expires = Math.floor(Date.now() / 1000) + ttl;
   return `${env.publicBaseUrl}/api/v1/uploads/private/${key}?expires=${expires}&sig=${sign(key, '', expires, 'view')}`;
 };
 
@@ -229,7 +247,7 @@ const saveLocal = async ({ key, expires, sig, contentType, body }) => {
   if (!Buffer.isBuffer(body) || !body.length) throw new AppError(400, 'Empty upload', { code: 'BAD_REQUEST' });
   if (body.length > env.storage.maxUploadBytes) throw new AppError(413, 'File is too large', { code: 'FILE_TOO_LARGE' });
   const detected = detectType(body);
-  if (detected !== contentType) throw typeMismatch(contentType, detected, isPrivate ? DOC_CONTENT_TYPES : TYPES);
+  if (detected !== contentType) throw typeMismatch(contentType, detected, isPrivate ? allowedTypes(key) : TYPES);
 
   const file = localPath(key);
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -289,6 +307,8 @@ module.exports = {
   detectType,
   typeMismatch,
   kycPrefix,
+  chatPrefix,
+  createChatUpload,
   isPrivateKey,
   DOC_TYPES,
   DOC_CONTENT_TYPES,

@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/booking.controller');
+const commCtrl = require('../controllers/communication.controller');
 const v = require('../validations/booking.validation');
 const validate = require('../middleware/validate.middleware');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
@@ -437,5 +438,94 @@ router.post('/:id/review', client, v.review, validate, ctrl.review);
  *       500: { $ref: '#/components/responses/ServerError' }
  */
 router.get('/:id/invoice', either, v.byId, validate, ctrl.invoice);
+
+/**
+ * @swagger
+ * /bookings/{id}/thread:
+ *   get:
+ *     tags: [Chat]
+ *     summary: The chat of a booking
+ *     description: |
+ *       Opens (creating if needed) the booking's chat: use it for the "Chat" button on a booking.
+ *       Available once the advance is paid (409 CHAT_NOT_AVAILABLE before). Then use /threads/{id}/… .
+ *     x-roles: [customer, vendor_owner]
+ *     parameters:
+ *       - $ref: '#/components/parameters/IdParam'
+ *     responses:
+ *       200:
+ *         description: Chat
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/ChatThread' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409:
+ *         description: CHAT_NOT_AVAILABLE (not paid yet)
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example: { success: false, message: 'Chat opens once the advance is paid', code: CHAT_NOT_AVAILABLE }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.get('/:id/thread', either, v.byId, validate, commCtrl.bookingThread);
+
+/**
+ * @swagger
+ * /bookings/{id}/call:
+ *   post:
+ *     tags: [Bookings]
+ *     summary: Call the other side (masked number)
+ *     description: |
+ *       Your phone rings first from Art Crew's number; pick up and you're connected to the client / partner.
+ *       Neither side sees the other's real number. Upcoming bookings only (`pending`, `confirmed`).
+ *       One call per minute per booking (429 CALL_TOO_SOON). Calls are limited to `max_minutes`.
+ *     x-roles: [customer, vendor_owner]
+ *     parameters:
+ *       - $ref: '#/components/parameters/IdParam'
+ *     responses:
+ *       200:
+ *         description: Connecting
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/SuccessEnvelope' }
+ *             example: { success: true, message: Connecting your call, data: { status: connecting, caller_id: '08047112233', message: 'Your phone will ring in a few seconds. Pick up to be connected.', max_minutes: 30 } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409:
+ *         description: CALL_NOT_AVAILABLE (booking not upcoming, or the other side has no phone)
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       422:
+ *         description: PHONE_REQUIRED (add your phone first) or validation
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       429:
+ *         description: CALL_TOO_SOON
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       502:
+ *         description: CALL_FAILED (the calling provider refused)
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       503:
+ *         description: CALLS_NOT_CONFIGURED
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.post('/:id/call', either, v.byId, validate, commCtrl.call);
 
 module.exports = router;

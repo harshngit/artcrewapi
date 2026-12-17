@@ -75,6 +75,8 @@ describe('OpenAPI spec', () => {
       'Uploads',
       'Bookings',
       'Payments',
+      'Notifications',
+      'Chat',
       'Admin · Auth',
       'Admin · Users',
       'Admin · Partners',

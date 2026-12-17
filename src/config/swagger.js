@@ -37,6 +37,8 @@ const tags = [
   { name: 'Uploads', description: 'Pre-signed image uploads' },
   { name: 'Bookings', description: 'Quote, hold, accept / decline, cancel, reschedule, complete, review, invoice' },
   { name: 'Payments', description: 'Razorpay advance payment, webhook, test mode' },
+  { name: 'Notifications', description: 'In-app notifications (also pushed and sent live)' },
+  { name: 'Chat', description: 'Booking chat: threads, messages, photos, read receipts; live over WebSocket /api/v1/ws' },
   { name: 'Admin · Auth', description: 'Staff (admin / support / finance) login' },
   { name: 'Admin · Users', description: 'User management (admin; support is read-only)' },
   { name: 'Admin · Partners', description: 'Partner review: approve, suspend, send back' },

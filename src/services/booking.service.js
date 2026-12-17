@@ -23,6 +23,8 @@ const PartnerModel = require('../models/partner.model');
 const CatalogueModel = require('../models/catalogue.model');
 const ScheduleModel = require('../models/schedule.model');
 const Gateway = require('./paymentGateway.service');
+const Notify = require('./notification.service');
+const ChatModel = require('../models/chat.model');
 
 const STAFF = ['admin', 'support', 'finance'];
 const LOCK_CONSTRAINTS = new Set(['booking_dates_pkey', 'booking_slots_pkey']);
@@ -483,6 +485,7 @@ const refundAdvance = async (bookingId, amount, reason) => {
 // Idempotent: the app's verify call and Razorpay's webhook can both arrive, in any order.
 const confirmAdvance = async ({ orderId, paymentId, method, source }) => {
   let refund = null;
+  let event = null; // 'paid' | 'slot_lost', notified after commit
   const bookingId = await withTransaction(async (db) => {
     const pay = await PaymentModel.findAdvanceByOrder(db, orderId, { forUpdate: true });
     if (!pay) throw new AppError(404, 'Payment not found', { code: 'PAYMENT_NOT_FOUND' });
@@ -522,6 +525,8 @@ const confirmAdvance = async ({ orderId, paymentId, method, source }) => {
         respond_by: new Date(now.getTime() + env.booking.responseHours * 3600000),
       });
       await audit({ action: 'booking.paid', entity: 'booking', entityId: b.id, meta: { order_id: orderId, source } }, db);
+      await ChatModel.ensureForBooking(b.id, db); // chat opens once the advance is paid
+      event = 'paid';
     } else {
       await BookingModel.update(db, b.id, {
         status: 'cancelled',
@@ -533,10 +538,12 @@ const confirmAdvance = async ({ orderId, paymentId, method, source }) => {
       });
       await audit({ action: 'booking.cancelled', entity: 'booking', entityId: b.id, meta: { reason: 'slot_lost_before_payment' } }, db);
       refund = { amount: b.advance, reason: 'Slot taken before payment completed' };
+      event = 'slot_lost';
     }
     return b.id;
   });
   if (refund) await refundAdvance(bookingId, refund.amount, refund.reason);
+  if (event) await Notify.bookingEvent(event, bookingId);
   return bookingId;
 };
 
@@ -592,10 +599,14 @@ const handleWebhook = async (event) => {
     case 'refund.processed':
     case 'refund.failed':
       if (refund?.id) {
-        await pool.query(`UPDATE payments SET status = $2 WHERE gateway_refund_id = $1 AND kind = 'refund'`, [
-          refund.id,
-          event.event === 'refund.processed' ? 'processed' : 'failed',
-        ]);
+        const status = event.event === 'refund.processed' ? 'processed' : 'failed';
+        const { rows } = await pool.query(
+          `UPDATE payments SET status = $2 WHERE gateway_refund_id = $1 AND kind = 'refund' AND status <> $2
+           RETURNING booking_id, amount`,
+          [refund.id, status]
+        );
+        if (rows[0] && status === 'processed')
+          await Notify.bookingEvent('refund_processed', rows[0].booking_id, { amount: rows[0].amount });
       }
       break;
     default:
@@ -636,6 +647,7 @@ const accept = async (user, bookingId, ip) => {
     await BookingModel.update(db, b.id, { status: 'confirmed', accepted_at: new Date() });
     await audit({ actorId: user.id, action: 'booking.accepted', entity: 'booking', entityId: b.id, ip }, db);
   });
+  await Notify.bookingEvent('accepted', bookingId);
   return detail(bookingId, user);
 };
 
@@ -647,6 +659,7 @@ const decline = async (user, bookingId, reason, ip) => {
     return row;
   });
   await refundAdvance(b.id, b.advance, 'Declined by partner');
+  await Notify.bookingEvent('declined', bookingId);
   return detail(bookingId, user);
 };
 
@@ -665,19 +678,20 @@ const cancel = async (user, bookingId, reason, ip) => {
           cancel_reason: reason || null,
         });
         await BookingModel.deleteLocks(db, b.id);
-        return { b, refund: 0 };
+        return { b, refund: 0, event: null };
       }
       if (!['pending', 'confirmed'].includes(b.status)) throw badStatus('This booking can no longer be cancelled');
       const { refund_amount: refund } = refundPreview(b);
       await cancelIn(db, b, { by: 'client', reason, refundAmount: refund, action: 'booking.cancelled', actorId: user.id, ip });
-      return { b, refund };
+      return { b, refund, event: 'cancelled_by_client' };
     }
     if (b.status === 'pending') throw badStatus('Decline the request instead');
     if (b.status !== 'confirmed') throw badStatus('This booking can no longer be cancelled');
     await cancelIn(db, b, { by: 'partner', reason, refundAmount: b.advance, action: 'booking.cancelled', actorId: user.id, ip });
-    return { b, refund: b.advance };
+    return { b, refund: b.advance, event: 'cancelled_by_partner' };
   });
   await refundAdvance(result.b.id, result.refund, 'Booking cancelled');
+  if (result.event) await Notify.bookingEvent(result.event, bookingId);
   return detail(bookingId, user);
 };
 
@@ -690,6 +704,7 @@ const complete = async (user, bookingId, ip) => {
     await db.query('UPDATE partners SET shoots_done = shoots_done + 1 WHERE id = $1', [b.partner_id]);
     await audit({ actorId: user.id, action: 'booking.completed', entity: 'booking', entityId: b.id, ip }, db);
   });
+  await Notify.bookingEvent('completed', bookingId);
   return detail(bookingId, user);
 };
 
@@ -733,6 +748,8 @@ const reschedule = async (user, bookingId, input, ip) => {
       await BookingModel.deleteLocks(db, b.id);
       await BookingModel.update(db, b.id, { dates, start_hour: q.start_hour, hours: q.hours, rescheduled_at: new Date() });
       await BookingModel.insertLocks(db, { ...b, dates, start_hour: q.start_hour, hours: q.hours });
+      // Day-before / same-day reminders go out again for the new date.
+      await db.query("DELETE FROM booking_reminders WHERE booking_id = $1 AND kind IN ('shoot_tomorrow', 'shoot_today')", [b.id]);
       await audit(
         { actorId: user.id, action: 'booking.rescheduled', entity: 'booking', entityId: b.id, meta: { from: b.date_list, to: dates }, ip },
         db
@@ -742,6 +759,7 @@ const reschedule = async (user, bookingId, input, ip) => {
     if (isLockConflict(err)) throw slotTaken();
     throw err;
   }
+  await Notify.bookingEvent('rescheduled', bookingId);
   return detail(bookingId, user);
 };
 
@@ -754,6 +772,7 @@ const review = async (user, bookingId, { rating, text }, ip) => {
     await ReviewModel.recomputePartner(db, b.partner_id);
     await audit({ actorId: user.id, action: 'booking.reviewed', entity: 'booking', entityId: b.id, meta: { rating }, ip }, db);
   });
+  await Notify.bookingEvent('reviewed', bookingId, { rating });
   return detail(bookingId, user);
 };
 
@@ -778,6 +797,7 @@ const sweep = async () => {
     if (b) {
       declined += 1;
       await refundAdvance(b.id, b.advance, 'Partner did not respond');
+      await Notify.bookingEvent('auto_declined', b.id);
     }
   }
   return { expired: expired.length, declined };

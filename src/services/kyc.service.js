@@ -8,6 +8,7 @@ const KycModel = require('../models/kyc.model');
 const PartnerModel = require('../models/partner.model');
 const StorageService = require('./storage.service');
 const { requireOwnPartner } = require('./partner.service');
+const Notify = require('./notification.service');
 
 const DOC_LABELS = {
   aadhaar_front: 'Aadhaar (front)',
@@ -249,6 +250,11 @@ const adminDetail = async (id, actorId, ip) => {
   return adminView(submission);
 };
 
+const notifyPartner = async (submission, message) => {
+  const partner = await PartnerModel.findById(submission.partner_id);
+  if (partner) await Notify.notify([partner.user_id], { ...message, data: { screen: 'kyc' } });
+};
+
 const approve = async (id, actorId, ip) => {
   const submission = await withTransaction(async (db) => {
     const current = await requireSubmission(id, db, { forUpdate: true });
@@ -270,6 +276,11 @@ const approve = async (id, actorId, ip) => {
     );
     return row;
   });
+  await notifyPartner(submission, {
+    type: 'kyc_approved',
+    title: 'You are verified',
+    body: 'Your KYC is approved. Your profile now shows the verified badge.',
+  });
   return adminView(submission);
 };
 
@@ -290,6 +301,11 @@ const reject = async (id, reason, actorId, ip) => {
       db
     );
     return row;
+  });
+  await notifyPartner(submission, {
+    type: 'kyc_rejected',
+    title: 'KYC needs changes',
+    body: `Your verification was not approved: ${reason}. Fix it and submit again.`,
   });
   return adminView(submission);
 };

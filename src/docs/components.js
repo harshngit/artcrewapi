@@ -738,6 +738,72 @@ const schemas = {
       view_expires_in: { type: 'integer', example: 300 },
     },
   },
+  // ── Phase 5: notifications + chat ──
+  Notification: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      type: { type: 'string', example: 'booking_confirmed' },
+      title: { type: 'string', example: 'Booking confirmed' },
+      body: { type: 'string', example: 'Lens & Light confirmed your shoot on 14 Feb 2027.' },
+      data: {
+        type: 'object',
+        description: 'Where a tap goes: screen booking (booking_id), chat (thread_id) or kyc',
+        example: { screen: 'booking', booking_id: '8b1d3c2e-5f4a-4e6b-9c7d-0a1b2c3d4e5f', booking_code: 'AC1042' },
+      },
+      read: { type: 'boolean' },
+      read_at: { type: 'string', format: 'date-time', nullable: true },
+      created_at: { type: 'string', format: 'date-time' },
+    },
+  },
+  ChatThread: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      booking: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          code: { type: 'string', example: 'AC1042' },
+          status: { type: 'string' },
+          dates: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      other: {
+        type: 'object',
+        description: 'The person you are chatting with',
+        properties: {
+          id: { type: 'string' },
+          partner_id: { type: 'string', description: 'When the other side is the partner' },
+          name: { type: 'string' },
+          avatar: { type: 'string', nullable: true },
+          role: { type: 'string', enum: ['client', 'partner'] },
+        },
+      },
+      last_message: {
+        type: 'object',
+        nullable: true,
+        properties: { preview: { type: 'string' }, at: { type: 'string', format: 'date-time' } },
+      },
+      unread_count: { type: 'integer' },
+      can_send: { type: 'boolean', description: 'false once the booking is cancelled (read-only)' },
+      image_url_ttl: { type: 'integer', example: 3600 },
+    },
+  },
+  ChatMessage: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      thread_id: { type: 'string', format: 'uuid' },
+      sender_id: { type: 'string', format: 'uuid' },
+      is_mine: { type: 'boolean' },
+      kind: { type: 'string', enum: ['text', 'image'] },
+      text: { type: 'string', nullable: true, example: 'Call me on •••' },
+      image_url: { type: 'string', nullable: true, description: 'Signed link, valid 1 hour' },
+      masked: { type: 'boolean', description: 'A phone number / email / UPI ID was hidden' },
+      created_at: { type: 'string', format: 'date-time' },
+    },
+  },
   // ── Phase 3: bookings + payments ──
   BookingInput: {
     type: 'object',

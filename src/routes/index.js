@@ -11,6 +11,8 @@ const mounts = [
   ['/uploads', require('./uploads.routes')],
   ['/bookings', require('./bookings.routes')],
   ['/payments', require('./payments.routes')],
+  ['/notifications', require('./notifications.routes')],
+  ['/threads', require('./threads.routes')],
   ['/admin/users', require('./adminUser.routes')],
   ['/admin/partners', require('./adminPartner.routes')],
   ['/admin/kyc', require('./adminKyc.routes')],

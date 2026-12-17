@@ -39,7 +39,8 @@
     "razorpay": "^2.9.8",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
-    "validator": "^13.15.35"
+    "validator": "^13.15.35",
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^10.1.1",

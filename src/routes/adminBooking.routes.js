@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/booking.controller');
+const commCtrl = require('../controllers/communication.controller');
 const v = require('../validations/booking.validation');
 const validate = require('../middleware/validate.middleware');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
@@ -67,5 +68,39 @@ router.get('/', v.adminList, validate, ctrl.adminList);
  *       500: { $ref: '#/components/responses/ServerError' }
  */
 router.get('/:id', v.byId, validate, ctrl.adminGet);
+
+/**
+ * @swagger
+ * /admin/bookings/{id}/messages:
+ *   get:
+ *     tags: [Admin · Bookings]
+ *     summary: The booking's chat (disputes)
+ *     description: |
+ *       Every message between the client and the partner, oldest first, with 1-hour photo links.
+ *       `thread` is null when the chat was never opened. Admin and support only; every view is audit-logged.
+ *     x-roles: [admin, support]
+ *     parameters:
+ *       - $ref: '#/components/parameters/IdParam'
+ *     responses:
+ *       200:
+ *         description: Chat
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data:
+ *                       type: object
+ *                       properties:
+ *                         thread: { type: object, nullable: true }
+ *                         messages: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.get('/:id/messages', authorize('admin', 'support'), v.byId, validate, commCtrl.adminMessages);
 
 module.exports = router;

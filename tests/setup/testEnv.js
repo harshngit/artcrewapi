@@ -41,6 +41,8 @@ const applyTestEnv = () => {
   process.env.UPLOAD_MAX_MB = '1';
   process.env.PAYMENTS_MODE = 'mock';
   process.env.RAZORPAY_WEBHOOK_SECRET = 'test-webhook-secret';
+  process.env.PUSH_MODE = 'log';
+  process.env.CALLS_MODE = 'mock';
   for (const k of [
     'MSG91_AUTH_KEY',
     'SMTP_HOST',

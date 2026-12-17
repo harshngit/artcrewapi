@@ -147,6 +147,29 @@ const env = {
   // Unset: the app still runs, but KYC submissions are refused (503 KYC_NOT_CONFIGURED).
   kyc: { encryptionKey: process.env.KYC_ENCRYPTION_KEY || '' },
 
+  // Push notifications (Firebase Cloud Messaging, HTTP v1).
+  //   fcm → real pushes (needs FIREBASE_SERVICE_ACCOUNT_FILE: the service-account JSON downloaded from Firebase)
+  //   log → printed to the log only (development) · off → nothing
+  // In-app notifications (GET /notifications) work in every mode.
+  push: {
+    mode: process.env.PUSH_MODE || (process.env.FIREBASE_SERVICE_ACCOUNT_FILE ? 'fcm' : isProd ? 'off' : 'log'),
+    serviceAccountFile: process.env.FIREBASE_SERVICE_ACCOUNT_FILE || '',
+  },
+
+  // Masked calls between client and partner.
+  //   exotel → real calls through an ExoPhone · mock → pretends to connect (testing) · off → 503
+  calls: {
+    mode: process.env.CALLS_MODE || (process.env.EXOTEL_SID && process.env.EXOTEL_API_KEY ? 'exotel' : isProd ? 'off' : 'mock'),
+    exotel: {
+      sid: process.env.EXOTEL_SID || '',
+      apiKey: process.env.EXOTEL_API_KEY || '',
+      apiToken: process.env.EXOTEL_API_TOKEN || '',
+      callerId: process.env.EXOTEL_CALLER_ID || '', // the ExoPhone both sides see
+      subdomain: process.env.EXOTEL_SUBDOMAIN || 'api.exotel.com', // api.in.exotel.com for the Mumbai cluster
+    },
+    maxMinutes: int(process.env.CALL_MAX_MINUTES, 30),
+  },
+
   corsOrigins: list(process.env.CORS_ORIGINS),
 };
 
@@ -195,6 +218,17 @@ const validateEnv = (e) => {
   }
   if (e.kyc && e.kyc.encryptionKey && !/^[0-9a-f]{64}$/i.test(e.kyc.encryptionKey)) {
     throw new Error('KYC_ENCRYPTION_KEY must be 64 hex characters (openssl rand -hex 32)');
+  }
+  if (e.push) {
+    if (!['fcm', 'log', 'off'].includes(e.push.mode)) throw new Error("PUSH_MODE must be 'fcm', 'log' or 'off'");
+    if (e.push.mode === 'fcm' && !e.push.serviceAccountFile) throw new Error('PUSH_MODE=fcm needs FIREBASE_SERVICE_ACCOUNT_FILE');
+  }
+  if (e.calls) {
+    if (!['exotel', 'mock', 'off'].includes(e.calls.mode)) throw new Error("CALLS_MODE must be 'exotel', 'mock' or 'off'");
+    const x = e.calls.exotel;
+    if (e.calls.mode === 'exotel' && !(x.sid && x.apiKey && x.apiToken && x.callerId)) {
+      throw new Error('CALLS_MODE=exotel needs EXOTEL_SID, EXOTEL_API_KEY, EXOTEL_API_TOKEN and EXOTEL_CALLER_ID');
+    }
   }
   if (e.storage && !['local', 's3'].includes(e.storage.driver)) {
     throw new Error("STORAGE_DRIVER must be 'local' or 's3'");
