@@ -398,7 +398,8 @@ const createFromQuote = async (user, quotation, enquiry, ip) => {
   const partner = await loadLivePartner(quotation.partner_id);
   const schedule = await ScheduleModel.getSchedule(partner.id);
   if (!schedule) throw notAvailable('This partner has not set working hours yet');
-  const dates = [...quotation.dates].sort();
+  // date_list: 'YYYY-MM-DD' strings (the raw DATE[] column parses to JS Dates).
+  const dates = [...quotation.date_list].sort();
   if (dates[0] < todayIst()) throw invalid('dates', 'The quoted date has passed. Ask the partner for a new quotation.');
 
   const items = quotation.items.map((it) => ({
