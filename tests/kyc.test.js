@@ -157,7 +157,7 @@ describe('KYC submit', () => {
     const gst = await api
       .post('/partners/me/kyc')
       .set(headers)
-      .send(details({ ...docs }, { gstin: '03ABCPS1234F1Z5', payout_method: 'upi', upi_id: 'h@okhdfcbank' }));
+      .send(details({ ...docs }, { gstin: '03ABCPS1234F1Z5', payout_method: 'upi', upi_id: 'harpreet@okhdfcbank' }));
     expect(gst.body.errors.map((e) => e.field).sort()).toEqual(['documents.gst_certificate', 'documents.pan']);
   });
 
