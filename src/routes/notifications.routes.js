@@ -16,12 +16,13 @@ router.use(authenticate);
  *       Newest first. `meta.unread` is the badge count. `unread=true` lists only unread ones.
  *       New notifications also arrive live on the WebSocket (`{ type: 'notification', notification }`) and as a
  *       push. `data.screen` says where a tap should go: `booking` (with `booking_id`), `chat` (`thread_id`), `kyc`,
- *       `dispute` (`dispute_id`), `payouts` (partner app).
+ *       `dispute` (`dispute_id`), `payouts` (partner app), `enquiry` (`enquiry_id`), `quotation` (`quotation_id`).
  *
  *       Types: `booking_request`, `booking_paid`, `booking_confirmed`, `booking_declined`, `booking_cancelled`,
  *       `booking_expired`, `booking_rescheduled`, `shoot_reminder`, `review_request`, `review_received`,
  *       `refund_initiated`, `refund_processed`, `kyc_approved`, `kyc_rejected`, `dispute_opened`, `dispute_closed`,
- *       `payout_sent`.
+ *       `payout_sent`, `enquiry_received`, `enquiry_declined`, `enquiry_cancelled`, `enquiry_closed`, `quotation_received`,
+ *       `quotation_revised`, `quotation_rejected`, `followup_due`.
  *     x-roles: [customer, vendor_owner, vendor_member, admin, support, finance]
  *     parameters:
  *       - { name: unread, in: query, schema: { type: string, enum: ['true', 'false'] } }

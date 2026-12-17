@@ -21,12 +21,8 @@ const serverUrls = (process.env.SWAGGER_SERVERS || '')
   .filter(Boolean);
 const servers = (serverUrls.length ? serverUrls : [`http://localhost:${port}/api/v1`]).map((url) => ({ url }));
 
-// Tags in display order, grouped by module.
-// FUTURE MODULES: append their tags here in module order, e.g.
-//   { name: 'Bookings', description: 'Quote, book, accept / decline / cancel / complete' },
-//   { name: 'Payments', description: 'Advance, webhooks, invoices' },
-//   { name: 'Notifications' }, { name: 'Reviews' }, { name: 'Chat' }, { name: 'Admin · Bookings' }, ...
-// Admin tags go after the app tags so the app team sees their endpoints first.
+// Tags in display order, grouped by module. New modules add their tag here in module order (and in
+// tests/swagger.test.js). Admin tags go after the app tags so the app team sees their endpoints first.
 const tags = [
   { name: 'Auth', description: 'Phone OTP, register, login, Google, password reset, tokens (app users)' },
   { name: 'Me', description: 'Signed-in user: profile, phone, password, sessions, addresses, preferences, push devices' },
@@ -35,6 +31,8 @@ const tags = [
   { name: 'Catalogue', description: 'Partner app: packages (with events) and add-ons' },
   { name: 'Discovery', description: 'Client app: listings, partner profile, search, availability, favourites' },
   { name: 'Uploads', description: 'Pre-signed image uploads' },
+  { name: 'Enquiries', description: 'Client: send an enquiry to partners. Partner: inbox, CRM status, notes, follow-ups, customers' },
+  { name: 'Quotations', description: 'Partner quotes an enquiry; client compares, accepts (→ booking) or declines' },
   { name: 'Bookings', description: 'Quote, hold, accept / decline, cancel, reschedule, complete, review, invoice' },
   { name: 'Payments', description: 'Razorpay advance payment, webhook, test mode' },
   { name: 'Notifications', description: 'In-app notifications (also pushed and sent live)' },
@@ -46,6 +44,7 @@ const tags = [
   { name: 'Admin · Partners', description: 'Partner review: approve, suspend, send back' },
   { name: 'Admin · KYC', description: 'KYC review: documents, approve, reject' },
   { name: 'Admin · Bookings', description: 'All bookings, chat, staff cancel and refund' },
+  { name: 'Admin · Enquiries', description: 'All enquiries and their quotations' },
   { name: 'Admin · Payments', description: 'Advances and refunds, CSV export, retry failed refunds' },
   { name: 'Admin · Payouts', description: 'Money owed to partners for completed shoots; record transfers' },
   { name: 'Admin · Disputes', description: 'Reported problems: assign, notes, resolve / reject, refund' },

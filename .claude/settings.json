@@ -4,7 +4,10 @@
       "PowerShell(npx prettier --check .github/workflows/deploy.yml 2>&1 | Select-Object -Last 3; npx --yes js-yaml .github/workflows/deploy.yml > $null; \"yaml parse exit: $LASTEXITCODE\")",
       "PowerShell(gh --version 2>&1)",
       "PowerShell(gh run list -R harshngit/artcrewapi -L 3 2>&1)",
-      "PowerShell(try { $runs = Invoke-RestMethod \"https://api.github.com/repos/harshngit/artcrewapi/actions/runs?per_page=1\"; $run = $runs.workflow_runs[0]; \"$\\($run.id\\) $\\($run.head_sha.Substring\\(0,7\\)\\) $\\($run.conclusion\\)\"; $jobs = Invoke-RestMethod $run.jobs_url; foreach \\($j in $jobs.jobs\\) { \"== $\\($j.name\\): $\\($j.conclusion\\)\"; $j.steps | ForEach-Object { \"   $\\($_.number\\). $\\($_.name\\) -> $\\($_.conclusion\\)\" } } } catch { \"API error: $\\($_.Exception.Message\\)\" })"
+      "PowerShell(try { $runs = Invoke-RestMethod \"https://api.github.com/repos/harshngit/artcrewapi/actions/runs?per_page=1\"; $run = $runs.workflow_runs[0]; \"$\\($run.id\\) $\\($run.head_sha.Substring\\(0,7\\)\\) $\\($run.conclusion\\)\"; $jobs = Invoke-RestMethod $run.jobs_url; foreach \\($j in $jobs.jobs\\) { \"== $\\($j.name\\): $\\($j.conclusion\\)\"; $j.steps | ForEach-Object { \"   $\\($_.number\\). $\\($_.name\\) -> $\\($_.conclusion\\)\" } } } catch { \"API error: $\\($_.Exception.Message\\)\" })",
+      "Bash(node \"C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-artcrew-backend/67e1b110-7d96-46ef-97b4-e27eb015b2ae/scratchpad/enq-wire.js\")",
+      "Bash(NODE_ENV=test node -e ' *)",
+      "Bash(sed -i \"s/ \\\\*       \\\\`payout_sent\\\\`\\\\./ *       \\\\`payout_sent\\\\`, \\\\`enquiry_received\\\\`, \\\\`enquiry_declined\\\\`, \\\\`enquiry_cancelled\\\\`, \\\\`enquiry_closed\\\\`, \\\\`quotation_received\\\\`,\\\\n *       \\\\`quotation_revised\\\\`, \\\\`quotation_rejected\\\\`, \\\\`followup_due\\\\`./; s/ \\\\*       \\\\`dispute\\\\` \\(\\\\`dispute_id\\\\`\\), \\\\`payouts\\\\` \\(partner app\\)\\\\./ *       \\\\`dispute\\\\` \\(\\\\`dispute_id\\\\`\\), \\\\`payouts\\\\` \\(partner app\\), \\\\`enquiry\\\\` \\(\\\\`enquiry_id\\\\`\\), \\\\`quotation\\\\` \\(\\\\`quotation_id\\\\`\\)./\" src/routes/notifications.routes.js)"
     ]
   }
 }

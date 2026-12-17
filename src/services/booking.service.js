@@ -368,17 +368,78 @@ const listFor = async (user, { scope, from, to, limit, offset }) => {
 
 // ─────────────────────────── Create (hold + payment order) ───────────────────────────
 
-const create = async (user, input, ip) => {
+const assertCanBook = (user) => {
   if (env.auth.signupPhoneOtpRequired && !user.is_phone_verified) {
     throw new AppError(403, 'Verify your phone number before booking', { code: 'PHONE_NOT_VERIFIED' });
   }
   Gateway.assertEnabled();
+};
 
+// POST /bookings — instant booking, priced from the partner's rates / packages.
+const create = async (user, input, ip) => {
+  assertCanBook(user);
   const partner = await loadLivePartner(input.partner_id);
   const schedule = await ScheduleModel.getSchedule(partner.id);
   const q = await price(partner, schedule, input);
   await checkAvailability(partner, schedule, q);
+  return holdAndOrder(
+    user,
+    partner,
+    q,
+    { shootType: input.shoot_type || (q.package && q.package.name) || null, location: input.location, notes: input.notes },
+    ip
+  );
+};
 
+// A booking from an accepted quotation: dates, time and price come from the quote (items as quoted).
+// Paying it confirms it straight away (see confirmAdvance): the partner already agreed to this price.
+const createFromQuote = async (user, quotation, enquiry, ip) => {
+  assertCanBook(user);
+  const partner = await loadLivePartner(quotation.partner_id);
+  const schedule = await ScheduleModel.getSchedule(partner.id);
+  if (!schedule) throw notAvailable('This partner has not set working hours yet');
+  const dates = [...quotation.dates].sort();
+  if (dates[0] < todayIst()) throw invalid('dates', 'The quoted date has passed. Ask the partner for a new quotation.');
+
+  const items = quotation.items.map((it) => ({
+    kind: 'quote',
+    name: it.name.slice(0, 160),
+    unit_price: it.unit_price,
+    quantity: it.quantity,
+    amount: it.amount,
+  }));
+  if (quotation.discount > 0) {
+    items.push({
+      kind: 'quote',
+      name: `Discount (−₹${quotation.discount.toLocaleString('en-IN')})`,
+      unit_price: 0,
+      quantity: 1,
+      amount: 0,
+    });
+  }
+  const q = {
+    partner,
+    kind: 'quote',
+    dates,
+    start_hour: quotation.start_hour,
+    hours: quotation.hours,
+    package: null,
+    items,
+    subtotal: quotation.total,
+    addons_total: 0,
+    total: quotation.total,
+    advance: quotation.advance,
+    balance: quotation.balance,
+    advance_percent: quotation.advance_percent,
+    commission_percent: env.booking.commissionPercent,
+    commission: Math.round((quotation.total * env.booking.commissionPercent) / 100),
+  };
+  await checkAvailability(partner, schedule, q);
+  return holdAndOrder(user, partner, q, { shootType: enquiry.shoot_type, location: enquiry.location, quotationId: quotation.id }, ip);
+};
+
+// Holds the time for HOLD minutes and creates the payment order for the advance.
+const holdAndOrder = async (user, partner, q, { shootType = null, location = null, notes = null, quotationId = null }, ip) => {
   let bookingId;
   try {
     bookingId = await withTransaction(async (db) => {
@@ -389,12 +450,13 @@ const create = async (user, input, ip) => {
         package_id: q.package ? q.package.id : null,
         kind: q.kind,
         status: 'held',
-        shoot_type: input.shoot_type || (q.package && q.package.name) || null,
+        quotation_id: quotationId,
+        shoot_type: shootType,
         dates: q.dates,
         start_hour: q.start_hour,
         hours: q.hours,
-        location: input.location || null,
-        notes: input.notes || null,
+        location: location || null,
+        notes: notes || null,
         subtotal: q.subtotal,
         addons_total: q.addons_total,
         total: q.total,
@@ -517,7 +579,13 @@ const confirmAdvance = async ({ orderId, paymentId, method, source }) => {
     }
 
     const now = new Date();
-    if (ours) {
+    if (ours && b.quotation_id) {
+      // From an accepted quotation: the partner already agreed, so it is confirmed at once.
+      await BookingModel.update(db, b.id, { status: 'confirmed', paid_at: now, hold_expires_at: null, accepted_at: now });
+      await audit({ action: 'booking.paid', entity: 'booking', entityId: b.id, meta: { order_id: orderId, source, quotation: true } }, db);
+      await ChatModel.ensureForBooking(b.id, db);
+      event = 'quote_paid';
+    } else if (ours) {
       await BookingModel.update(db, b.id, {
         status: 'pending',
         paid_at: now,
@@ -544,6 +612,8 @@ const confirmAdvance = async ({ orderId, paymentId, method, source }) => {
   });
   if (refund) await refundAdvance(bookingId, refund.amount, refund.reason);
   if (event) await Notify.bookingEvent(event, bookingId);
+  // Loaded here: enquiry.service depends on this module.
+  if (event === 'quote_paid') await require('./enquiry.service').onBooked(bookingId);
   return bookingId;
 };
 
@@ -887,6 +957,9 @@ const earnings = async (partnerId, month) => {
 module.exports = {
   quote,
   create,
+  createFromQuote,
+  checkAvailability,
+  loadLivePartner,
   detail,
   listFor,
   confirmAdvance,

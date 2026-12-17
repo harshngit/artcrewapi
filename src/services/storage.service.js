@@ -24,12 +24,12 @@ const AppError = require('../utils/AppError');
 const { todayIst } = require('../utils/dates');
 
 const URL_TTL_SECONDS = 15 * 60;
-const KINDS = ['portfolio', 'cover', 'avatar', 'profile'];
+const KINDS = ['portfolio', 'cover', 'avatar', 'profile', 'reference'];
 const PARTNER_KINDS = ['portfolio', 'cover', 'avatar'];
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const KEY_RE = new RegExp(
-  `^(users/${UUID}/profile|partners/${UUID}/(portfolio|cover|avatar))/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic)$`
+  `^(users/${UUID}/(profile|reference)|partners/${UUID}/(portfolio|cover|avatar))/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic)$`
 );
 
 const DOC_TYPES = ['aadhaar_front', 'aadhaar_back', 'pan', 'gst_certificate', 'bank_proof'];
@@ -48,7 +48,7 @@ const allowedTypes = (key) => (KYC_KEY_RE.test(key) ? DOC_CONTENT_TYPES : TYPES)
 
 // kind 'profile' → the user's folder; partner images → the partner's folder (partnerId required).
 const buildKey = ({ kind, userId, partnerId, contentType }) => {
-  const folder = kind === 'profile' ? `${userPrefix(userId)}profile` : `${partnerPrefix(partnerId)}${kind}`;
+  const folder = ['profile', 'reference'].includes(kind) ? `${userPrefix(userId)}${kind}` : `${partnerPrefix(partnerId)}${kind}`;
   return `${folder}/${todayIst()}/${crypto.randomUUID()}.${TYPES[contentType]}`;
 };
 

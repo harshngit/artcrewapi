@@ -3,10 +3,12 @@
 //   shoot_today      confirmed, shoot starts today, from 07:00      → client + partner
 //   respond_soon     pending, partner's deadline within 2 hours     → partner
 //   review_reminder  completed 1–7 days ago, not reviewed          → client
+//   followup_due     a partner's CRM follow-up on an enquiry is due  → partner
 // Moving a booking clears its shoot reminders so they go out again for the new date.
 const pool = require('../config/db');
 const logger = require('../utils/logger');
 const Notify = require('../services/notification.service');
+const EnquiryModel = require('../models/enquiry.model');
 const { todayIst, currentHourIst, addDays } = require('../utils/dates');
 
 const INTERVAL_MS = 5 * 60 * 1000;
@@ -63,6 +65,17 @@ const run = async (now = { today: todayIst(), hour: currentHourIst() }) => {
       await Notify.bookingEvent(rule.kind, id);
       sent += 1;
     }
+  }
+
+  // Partners' CRM follow-ups that are due (each claimed once).
+  for (const f of await EnquiryModel.claimDueFollowups()) {
+    await Notify.notify([f.partner_user_id], {
+      type: 'followup_due',
+      title: `Follow up on enquiry ${f.code}`,
+      body: f.note || 'You asked to be reminded to follow up with this client.',
+      data: { screen: 'enquiry', enquiry_id: f.enquiry_id },
+    });
+    sent += 1;
   }
   return sent;
 };

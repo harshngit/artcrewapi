@@ -65,6 +65,20 @@ const BOOKING_TEMPLATES = {
       body: `Advance of ${rupees(b.advance)} paid. ${b.partner_name} has ${env.booking.responseHours} hours to confirm.`,
     },
   ],
+  quote_paid: (b) => [
+    {
+      to: 'partner',
+      type: 'booking_confirmed',
+      title: 'Quotation accepted',
+      body: `${firstName(b.client_name)} accepted your quotation and paid ${rupees(b.advance)}. Booking ${b.code} on ${dateText(b.date_list[0])} is confirmed.`,
+    },
+    {
+      to: 'client',
+      type: 'booking_confirmed',
+      title: 'Booking confirmed',
+      body: `${b.partner_name} is booked for ${dateText(b.date_list[0])}. Advance of ${rupees(b.advance)} paid.`,
+    },
+  ],
   slot_lost: (b) => [
     {
       to: 'client',
