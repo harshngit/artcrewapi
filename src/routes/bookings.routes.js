@@ -1,6 +1,8 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/booking.controller');
 const commCtrl = require('../controllers/communication.controller');
+const adminCtrl = require('../controllers/admin.controller');
+const av = require('../validations/admin.validation');
 const v = require('../validations/booking.validation');
 const validate = require('../middleware/validate.middleware');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
@@ -527,5 +529,56 @@ router.get('/:id/thread', either, v.byId, validate, commCtrl.bookingThread);
  *       500: { $ref: '#/components/responses/ServerError' }
  */
 router.post('/:id/call', either, v.byId, validate, commCtrl.call);
+
+/**
+ * @swagger
+ * /bookings/{id}/disputes:
+ *   post:
+ *     tags: [Disputes]
+ *     summary: Report a problem with a booking
+ *     description: |
+ *       The client or the partner of a **paid** booking, up to 30 days after the last shoot date.
+ *       One open report per booking per side (409 DISPUTE_EXISTS). Support investigates (they can read the chat) and
+ *       closes it with a written resolution both sides see, sometimes with a refund. You get a notification at each step.
+ *
+ *       `category`: `no_show`, `late`, `quality`, `deliverables` (photos late / missing), `payment`, `behaviour`, `other`.
+ *     x-roles: [customer, vendor_owner]
+ *     parameters:
+ *       - $ref: '#/components/parameters/IdParam'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [category, description]
+ *             properties:
+ *               category: { type: string, enum: [no_show, late, quality, deliverables, payment, behaviour, other] }
+ *               description: { type: string, minLength: 20, maxLength: 2000 }
+ *           example: { category: late, description: 'The photographer arrived 2 hours late and we missed the haldi ceremony.' }
+ *     responses:
+ *       201:
+ *         description: Raised (status open)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/Dispute' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409:
+ *         description: DISPUTE_EXISTS or DISPUTE_WINDOW_CLOSED
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example: { success: false, message: 'You already have an open dispute on this booking', code: DISPUTE_EXISTS }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.post('/:id/disputes', either, av.openDispute, validate, adminCtrl.openDispute);
 
 module.exports = router;

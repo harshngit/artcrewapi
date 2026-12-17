@@ -77,11 +77,19 @@ describe('OpenAPI spec', () => {
       'Payments',
       'Notifications',
       'Chat',
+      'Disputes',
       'Admin · Auth',
+      'Admin · Dashboard',
       'Admin · Users',
       'Admin · Partners',
       'Admin · KYC',
       'Admin · Bookings',
+      'Admin · Payments',
+      'Admin · Payouts',
+      'Admin · Disputes',
+      'Admin · Reviews',
+      'Admin · Search',
+      'Admin · Audit',
     ]);
     const declared = new Set(spec.tags.map((t) => t.name));
     const used = Object.values(spec.paths).flatMap((item) => METHODS.flatMap((m) => (item[m] ? item[m].tags : [])));

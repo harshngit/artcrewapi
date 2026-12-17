@@ -55,4 +55,28 @@ const claimWebhookEvent = async (db, id, event) => {
   return rowCount === 1;
 };
 
-module.exports = { createAdvance, findAdvanceByOrder, findPaidAdvance, update, createRefund, listForBooking, claimWebhookEvent };
+const findById = async (db, id) => {
+  const { rows } = await db.query(`SELECT ${COLUMNS} FROM payments WHERE id = $1`, [id]);
+  return rows[0] || null;
+};
+
+// Refunds sent or in progress for a booking (failed ones excluded).
+const refundedTotal = async (db, bookingId) => {
+  const { rows } = await db.query(
+    "SELECT COALESCE(SUM(amount), 0)::int AS n FROM payments WHERE booking_id = $1 AND kind = 'refund' AND status <> 'failed'",
+    [bookingId]
+  );
+  return rows[0].n;
+};
+
+module.exports = {
+  findById,
+  refundedTotal,
+  createAdvance,
+  findAdvanceByOrder,
+  findPaidAdvance,
+  update,
+  createRefund,
+  listForBooking,
+  claimWebhookEvent,
+};

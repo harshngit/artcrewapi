@@ -776,6 +776,75 @@ const review = async (user, bookingId, { rating, text }, ip) => {
   return detail(bookingId, user);
 };
 
+// ─────────────────────────── Admin ───────────────────────────
+
+// What can still be refunded: the paid advance minus refunds already sent (failed ones don't count).
+const refundable = async (bookingId, db = pool) => {
+  const paid = await PaymentModel.findPaidAdvance(db, bookingId);
+  if (!paid) return 0;
+  return Math.max(paid.amount - (await PaymentModel.refundedTotal(db, bookingId)), 0);
+};
+
+const tooMuch = (max) =>
+  invalid('refund_amount', `At most ₹${max.toLocaleString('en-IN')} can be refunded on this booking`, 'REFUND_TOO_LARGE');
+
+// Staff cancel a pending / confirmed booking. Refund defaults to the whole advance; refundAmount overrides it.
+const adminCancel = async (actor, bookingId, { reason, refundAmount }, ip) => {
+  const result = await withTransaction(async (db) => {
+    const b = await BookingModel.findById(bookingId, db, { forUpdate: true });
+    if (!b) throw notFound();
+    if (!['pending', 'confirmed'].includes(b.status)) throw badStatus('Only pending or confirmed bookings can be cancelled');
+    const max = await refundable(b.id, db);
+    const refund = refundAmount === undefined ? max : refundAmount;
+    if (refund > max) throw tooMuch(max);
+    await cancelIn(db, b, { by: 'admin', reason, refundAmount: refund, action: 'admin.booking_cancelled', actorId: actor.id, ip });
+    return refund;
+  });
+  await refundAdvance(bookingId, result, `Cancelled by Art Crew: ${reason}`);
+  await Notify.bookingEvent('cancelled_by_admin', bookingId);
+  return detail(bookingId, actor, { role: 'admin' });
+};
+
+// A refund on top of whatever was already refunded (goodwill, dispute outcome). Any paid booking.
+const manualRefund = async (actor, bookingId, { amount, reason }, ip) => {
+  await withTransaction(async (db) => {
+    const b = await BookingModel.findById(bookingId, db, { forUpdate: true });
+    if (!b) throw notFound();
+    const max = await refundable(b.id, db);
+    if (!max) throw badStatus('Nothing left to refund on this booking');
+    if (amount > max) throw tooMuch(max);
+    await BookingModel.update(db, b.id, { refund_amount: b.refund_amount + amount });
+    await audit({ actorId: actor.id, action: 'admin.refund', entity: 'booking', entityId: b.id, meta: { amount, reason }, ip }, db);
+  });
+  const refund = await refundAdvance(bookingId, amount, reason);
+  await Notify.bookingEvent('refund_initiated', bookingId, { amount });
+  return { refund, booking: await detail(bookingId, actor, { role: 'admin' }) };
+};
+
+// Sends a failed refund again (same row). Returns the updated payment.
+const retryRefund = async (actor, paymentId, ip) => {
+  const row = await PaymentModel.findById(pool, paymentId);
+  if (!row || row.kind !== 'refund') throw new AppError(404, 'Refund not found', { code: 'NOT_FOUND' });
+  if (row.status !== 'failed') throw badStatus('Only failed refunds can be retried');
+  const paid = await PaymentModel.findPaidAdvance(pool, row.booking_id);
+  if (!paid) throw badStatus('The booking has no paid advance');
+  try {
+    const r = await Gateway.refund({
+      gateway: paid.gateway,
+      paymentId: paid.gateway_payment_id,
+      amount: row.amount,
+      notes: { booking_id: row.booking_id, reason: 'Retry' },
+    });
+    await PaymentModel.update(pool, row.id, { status: r.status, gateway_refund_id: r.refund_id, failure_reason: null });
+  } catch (err) {
+    await PaymentModel.update(pool, row.id, { failure_reason: String(err?.error?.description || err.message).slice(0, 300) });
+    await audit({ actorId: actor.id, action: 'admin.refund_retry_failed', entity: 'payment', entityId: row.id, ip });
+    throw new AppError(502, 'The payment gateway refused the refund again', { code: 'REFUND_FAILED' });
+  }
+  await audit({ actorId: actor.id, action: 'admin.refund_retried', entity: 'payment', entityId: row.id, ip });
+  return PaymentModel.findById(pool, row.id);
+};
+
 // ─────────────────────────── Background sweep ───────────────────────────
 
 // Expires unpaid holds and auto-declines requests the partner did not answer in time (full refund).
@@ -833,5 +902,10 @@ module.exports = {
   sweep,
   earnings,
   refundPreview,
+  refundable,
+  refundAdvance,
+  adminCancel,
+  manualRefund,
+  retryRefund,
   serialize,
 };

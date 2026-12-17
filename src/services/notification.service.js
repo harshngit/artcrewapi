@@ -151,6 +151,28 @@ const BOOKING_TEMPLATES = {
       body: `${rupees(amount)} for booking ${b.code} is on its way. It usually reaches your account in 5–7 working days.`,
     },
   ],
+  cancelled_by_admin: (b) => [
+    {
+      to: 'client',
+      type: 'booking_cancelled',
+      title: 'Booking cancelled',
+      body: `Art Crew cancelled booking ${b.code} (${dateText(b.date_list[0])}). Any refund due is on its way.`,
+    },
+    {
+      to: 'partner',
+      type: 'booking_cancelled',
+      title: 'Booking cancelled',
+      body: `Art Crew cancelled booking ${b.code} with ${firstName(b.client_name)} (${dateText(b.date_list[0])}).`,
+    },
+  ],
+  refund_initiated: (b, { amount }) => [
+    {
+      to: 'client',
+      type: 'refund_initiated',
+      title: 'Refund started',
+      body: `We've started a refund of ${rupees(amount)} for booking ${b.code}.`,
+    },
+  ],
   // Reminders (jobs/reminders.js)
   shoot_tomorrow: (b) =>
     ['client', 'partner'].map((to) => ({

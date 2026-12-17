@@ -39,11 +39,19 @@ const tags = [
   { name: 'Payments', description: 'Razorpay advance payment, webhook, test mode' },
   { name: 'Notifications', description: 'In-app notifications (also pushed and sent live)' },
   { name: 'Chat', description: 'Booking chat: threads, messages, photos, read receipts; live over WebSocket /api/v1/ws' },
+  { name: 'Disputes', description: 'Report a problem with a booking; follow it to resolution' },
   { name: 'Admin · Auth', description: 'Staff (admin / support / finance) login' },
+  { name: 'Admin · Dashboard', description: 'Totals, money, work queues, daily chart' },
   { name: 'Admin · Users', description: 'User management (admin; support is read-only)' },
   { name: 'Admin · Partners', description: 'Partner review: approve, suspend, send back' },
   { name: 'Admin · KYC', description: 'KYC review: documents, approve, reject' },
-  { name: 'Admin · Bookings', description: 'All bookings, payments and refunds' },
+  { name: 'Admin · Bookings', description: 'All bookings, chat, staff cancel and refund' },
+  { name: 'Admin · Payments', description: 'Advances and refunds, CSV export, retry failed refunds' },
+  { name: 'Admin · Payouts', description: 'Money owed to partners for completed shoots; record transfers' },
+  { name: 'Admin · Disputes', description: 'Reported problems: assign, notes, resolve / reject, refund' },
+  { name: 'Admin · Reviews', description: 'Moderate reviews (hide / restore)' },
+  { name: 'Admin · Search', description: 'Search vocabulary: synonyms, stop words, type words' },
+  { name: 'Admin · Audit', description: 'Who did what, when' },
 ];
 
 const definition = {
