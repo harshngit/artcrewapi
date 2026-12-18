@@ -37,8 +37,8 @@ INSERT INTO categories (slug, name, name_hi, name_pa, partner_types, keywords, s
   ('reels-content', 'Reels & content', 'रील्स और कंटेंट', 'ਰੀਲਜ਼ ਅਤੇ ਕੰਟੈਂਟ', '{creator}', '{reels,content,influencer,ugc}', 12);
 
 -- ── CITIES: display order (Ludhiana is seeded in 001) ──
+-- (slug is already unique: uq_cities_slug in 001)
 ALTER TABLE cities ADD COLUMN sort_order SMALLINT NOT NULL DEFAULT 0;
-CREATE UNIQUE INDEX uq_cities_slug ON cities(slug) WHERE deleted_at IS NULL;
 
 -- ── HOME BANNERS ──
 CREATE TABLE banners (
