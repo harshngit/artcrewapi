@@ -20,7 +20,7 @@ const router = express.Router();
  *          or `profile_image` on PATCH /me.
  *
  *       JPEG, PNG, WebP or HEIC, up to 10 MB (UPLOAD_MAX_MB). The URL expires in 15 minutes and works once.
- *       `kind`: `portfolio`, `cover`, `avatar` (partner images — needs your partner profile), `profile` (user photo) or `reference` (inspiration photos for an enquiry).
+ *       `kind`: `portfolio`, `cover`, `avatar` (partner images — needs your partner profile), `profile` (user photo) `reference` (inspiration photos for an enquiry) or `cms` (admin only: category icons, banners; stored at `cms/{YYYY-MM-DD}/{uuid}.jpg`).
  *
  *       Files are stored in the uploader's own folder, by IST day:
  *       `users/{user_id}/profile/{YYYY-MM-DD}/{uuid}.jpg` and
@@ -35,7 +35,7 @@ const router = express.Router();
  *             type: object
  *             required: [kind, content_type, size_bytes]
  *             properties:
- *               kind: { type: string, enum: [portfolio, cover, avatar, profile, reference] }
+ *               kind: { type: string, enum: [portfolio, cover, avatar, profile, reference, cms] }
  *               content_type: { type: string, enum: [image/jpeg, image/png, image/webp, image/heic] }
  *               size_bytes: { type: integer, example: 845120 }
  *           example: { kind: portfolio, content_type: image/jpeg, size_bytes: 845120 }

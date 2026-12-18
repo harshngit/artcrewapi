@@ -88,9 +88,11 @@ router.get('/', authorize('admin', 'support'), v.adminListPartners, validate, ct
  *             properties:
  *               status: { type: string, enum: [draft, pending_kyc, live, suspended] }
  *               verified: { type: boolean }
+ *               featured_until: { type: string, format: date-time, nullable: true, description: 'Show first in the home feed Featured section until then; null stops it' }
  *               reason: { type: string, maxLength: 300 }
  *           examples:
  *             approve: { summary: Approve, value: { status: live, verified: true } }
+ *             feature: { summary: Feature on home for 30 days, value: { featured_until: '2027-01-17T23:59:59+05:30' } }
  *             suspend: { summary: Suspend, value: { status: suspended, reason: 'Repeated no-shows' } }
  *     responses:
  *       200:

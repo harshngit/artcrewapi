@@ -66,7 +66,8 @@ const owner = [authenticate, authorize('vendor_owner')];
  *     parameters:
  *       - { name: type, in: query, schema: { type: string, enum: [studio, freelancer, creator, photographer] } }
  *       - { name: area, in: query, description: 'Locality contains', schema: { type: string, example: 'Model Town' } }
- *       - { name: category, in: query, schema: { type: string, example: Wedding } }
+ *       - { name: category, in: query, description: 'A category slug from GET /categories (matches its name and keywords), or any specialty text', schema: { type: string, example: wedding } }
+ *       - { name: city, in: query, description: 'City slug or id from GET /cities', schema: { type: string, example: ludhiana } }
  *       - { name: price_min, in: query, schema: { type: integer } }
  *       - { name: price_max, in: query, schema: { type: integer } }
  *       - { name: sort, in: query, schema: { type: string, enum: [rating, reviews, price_asc, price_desc, newest], default: rating } }

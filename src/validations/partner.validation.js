@@ -180,6 +180,7 @@ const listPartners = [
     .withMessage(`type must be one of ${PARTNER_TYPES.join(', ')}`),
   query('area').optional().isString().isLength({ max: 120 }),
   query('category').optional().isString().isLength({ max: 60 }),
+  query('city').optional().isString().isLength({ max: 100 }),
   query('price_min').optional().isInt({ min: 0 }).withMessage('price_min must be a whole number'),
   query('price_max').optional().isInt({ min: 0 }).withMessage('price_max must be a whole number'),
   query('sort')
@@ -238,10 +239,14 @@ const adminUpdatePartner = [
     .isIn(PARTNER_STATUSES)
     .withMessage(`status must be one of ${PARTNER_STATUSES.join(', ')}`),
   body('verified').optional().isBoolean().withMessage('verified must be true or false').toBoolean(),
+  body('featured_until')
+    .optional({ values: 'null' })
+    .isISO8601()
+    .withMessage('featured_until must be an ISO date-time, or null to stop featuring'),
   text('reason', { max: 300 }),
   body()
-    .custom((b) => b.status !== undefined || b.verified !== undefined)
-    .withMessage('Send status and/or verified'),
+    .custom((b) => b.status !== undefined || b.verified !== undefined || b.featured_until !== undefined)
+    .withMessage('Send status, verified and/or featured_until'),
 ];
 
 module.exports = {

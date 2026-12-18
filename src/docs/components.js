@@ -804,6 +804,118 @@ const schemas = {
       created_at: { type: 'string', format: 'date-time' },
     },
   },
+  // ── Masters & home (Set 1) ──
+  Category: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      slug: { type: 'string', example: 'wedding' },
+      name: { type: 'string', example: 'Wedding', description: 'In the requested lang' },
+      names: {
+        type: 'object',
+        properties: { en: { type: 'string' }, hi: { type: 'string', nullable: true }, pa: { type: 'string', nullable: true } },
+      },
+      icon_url: { type: 'string', nullable: true },
+      image_url: { type: 'string', nullable: true },
+      partner_types: { type: 'array', items: { type: 'string', enum: ['studio', 'freelancer', 'creator'] } },
+      partner_count: { type: 'integer', description: 'Live partners in this category' },
+      keywords: { type: 'array', items: { type: 'string' }, description: 'Admin only' },
+      sort_order: { type: 'integer', description: 'Admin only' },
+      is_active: { type: 'boolean', description: 'Admin only' },
+    },
+  },
+  CategoryInput: {
+    type: 'object',
+    properties: {
+      slug: { type: 'string', description: 'lowercase-with-dashes; required on create' },
+      name: { type: 'string', description: 'English; required on create' },
+      name_hi: { type: 'string', nullable: true },
+      name_pa: { type: 'string', nullable: true },
+      icon_url: { type: 'string', nullable: true },
+      image_url: { type: 'string', nullable: true },
+      partner_types: { type: 'array', items: { type: 'string', enum: ['studio', 'freelancer', 'creator'] } },
+      keywords: { type: 'array', items: { type: 'string' } },
+      sort_order: { type: 'integer' },
+      is_active: { type: 'boolean' },
+    },
+  },
+  City: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      name: { type: 'string', example: 'Ludhiana' },
+      slug: { type: 'string', example: 'ludhiana' },
+      state: { type: 'string', example: 'Punjab' },
+      partner_count: { type: 'integer' },
+      code: { type: 'string', example: 'LDH', description: 'Admin only' },
+      is_active: { type: 'boolean', description: 'Admin only' },
+      sort_order: { type: 'integer', description: 'Admin only' },
+    },
+  },
+  HomeFeed: {
+    type: 'object',
+    properties: {
+      city: { $ref: '#/components/schemas/City' },
+      banners: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            title: { type: 'string' },
+            subtitle: { type: 'string', nullable: true },
+            image_url: { type: 'string' },
+            link: {
+              type: 'object',
+              nullable: true,
+              properties: { type: { type: 'string', enum: ['partner', 'category', 'search', 'url'] }, value: { type: 'string' } },
+            },
+          },
+        },
+      },
+      categories: { type: 'array', items: { $ref: '#/components/schemas/Category' } },
+      sections: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            key: { type: 'string', enum: ['featured', 'top_rated', 'photographers', 'studios', 'creators', 'new'] },
+            title: { type: 'string', example: 'Top rated' },
+            type: { type: 'string', nullable: true, description: 'Partner type of the row (for "See all")' },
+            partners: { type: 'array', items: { $ref: '#/components/schemas/PartnerCard' } },
+          },
+        },
+      },
+    },
+  },
+  BannerInput: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'Required on create' },
+      subtitle: { type: 'string', nullable: true },
+      image_url: { type: 'string', description: 'Required on create' },
+      link_type: { type: 'string', enum: ['none', 'partner', 'category', 'search', 'url'] },
+      link_value: { type: 'string', nullable: true },
+      city_id: { type: 'string', format: 'uuid', nullable: true, description: 'null = every city' },
+      starts_at: { type: 'string', format: 'date-time', nullable: true },
+      ends_at: { type: 'string', format: 'date-time', nullable: true },
+      sort_order: { type: 'integer' },
+      is_active: { type: 'boolean' },
+    },
+  },
+  AdminBanner: {
+    allOf: [
+      { $ref: '#/components/schemas/BannerInput' },
+      {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          link: { type: 'object', nullable: true, properties: { type: { type: 'string' }, value: { type: 'string' } } },
+          updated_at: { type: 'string', format: 'date-time' },
+        },
+      },
+    ],
+  },
   // ── Enquiries & quotations (PRD 2.7) ──
   Enquiry: {
     type: 'object',

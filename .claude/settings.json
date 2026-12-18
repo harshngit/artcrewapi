@@ -7,7 +7,15 @@
       "PowerShell(try { $runs = Invoke-RestMethod \"https://api.github.com/repos/harshngit/artcrewapi/actions/runs?per_page=1\"; $run = $runs.workflow_runs[0]; \"$\\($run.id\\) $\\($run.head_sha.Substring\\(0,7\\)\\) $\\($run.conclusion\\)\"; $jobs = Invoke-RestMethod $run.jobs_url; foreach \\($j in $jobs.jobs\\) { \"== $\\($j.name\\): $\\($j.conclusion\\)\"; $j.steps | ForEach-Object { \"   $\\($_.number\\). $\\($_.name\\) -> $\\($_.conclusion\\)\" } } } catch { \"API error: $\\($_.Exception.Message\\)\" })",
       "Bash(node \"C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-artcrew-backend/67e1b110-7d96-46ef-97b4-e27eb015b2ae/scratchpad/enq-wire.js\")",
       "Bash(NODE_ENV=test node -e ' *)",
-      "Bash(sed -i \"s/ \\\\*       \\\\`payout_sent\\\\`\\\\./ *       \\\\`payout_sent\\\\`, \\\\`enquiry_received\\\\`, \\\\`enquiry_declined\\\\`, \\\\`enquiry_cancelled\\\\`, \\\\`enquiry_closed\\\\`, \\\\`quotation_received\\\\`,\\\\n *       \\\\`quotation_revised\\\\`, \\\\`quotation_rejected\\\\`, \\\\`followup_due\\\\`./; s/ \\\\*       \\\\`dispute\\\\` \\(\\\\`dispute_id\\\\`\\), \\\\`payouts\\\\` \\(partner app\\)\\\\./ *       \\\\`dispute\\\\` \\(\\\\`dispute_id\\\\`\\), \\\\`payouts\\\\` \\(partner app\\), \\\\`enquiry\\\\` \\(\\\\`enquiry_id\\\\`\\), \\\\`quotation\\\\` \\(\\\\`quotation_id\\\\`\\)./\" src/routes/notifications.routes.js)"
+      "Bash(sed -i \"s/ \\\\*       \\\\`payout_sent\\\\`\\\\./ *       \\\\`payout_sent\\\\`, \\\\`enquiry_received\\\\`, \\\\`enquiry_declined\\\\`, \\\\`enquiry_cancelled\\\\`, \\\\`enquiry_closed\\\\`, \\\\`quotation_received\\\\`,\\\\n *       \\\\`quotation_revised\\\\`, \\\\`quotation_rejected\\\\`, \\\\`followup_due\\\\`./; s/ \\\\*       \\\\`dispute\\\\` \\(\\\\`dispute_id\\\\`\\), \\\\`payouts\\\\` \\(partner app\\)\\\\./ *       \\\\`dispute\\\\` \\(\\\\`dispute_id\\\\`\\), \\\\`payouts\\\\` \\(partner app\\), \\\\`enquiry\\\\` \\(\\\\`enquiry_id\\\\`\\), \\\\`quotation\\\\` \\(\\\\`quotation_id\\\\`\\)./\" src/routes/notifications.routes.js)",
+      "Bash(sed -n '/CREATE TABLE cities/,/^\\);/p' db/migrations/001_auth_users.sql; grep -n \"INSERT INTO cities\" -A5 db/migrations/*.sql | head -10; grep -n \"category\" src/models/partner.model.js src/controllers/partner.controller.js | head -20; grep -n \"^const \\\\|cardOf\\\\|buildCards\" src/services/partner.service.js | head -30; grep -n \"^const \" src/services/search.service.js)",
+      "Bash(node -e ' *)",
+      "Bash(grep -n \"verified: { type: boolean }$\\\\|reason: { type: string, maxLength: 300 }\" src/routes/adminPartner.routes.js)",
+      "Bash(grep -n \"const KINDS\\\\|users/\\\\${UUID}/\\(profile|reference\\)|\\\\|const folder = \\\\[\" src/services/storage.service.js)",
+      "Bash(node \"C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-artcrew-backend/67e1b110-7d96-46ef-97b4-e27eb015b2ae/scratchpad/masters-wire.js\")"
+    ],
+    "additionalDirectories": [
+      "d:\\Clients\\artcrew\\backend\\db\\migrations"
     ]
   }
 }

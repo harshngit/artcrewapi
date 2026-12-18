@@ -99,6 +99,6 @@ jobs:
             pm2 save
 
             echo "▶ Health check"
-            curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:5000/health
+             curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:5000/health
             echo
             echo "✅ Deployed $(git rev-parse --short HEAD)"

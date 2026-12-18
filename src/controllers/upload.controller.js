@@ -1,3 +1,4 @@
+const AppError = require('../utils/AppError');
 const { successResponse } = require('../utils/response');
 const StorageService = require('../services/storage.service');
 const PartnerService = require('../services/partner.service');
@@ -6,6 +7,9 @@ const PartnerService = require('../services/partner.service');
 // Partner images (portfolio, cover, avatar) need the caller's partner profile: 404 PARTNER_NOT_FOUND otherwise.
 const createUpload = async (req, res) => {
   const { kind } = req.body;
+  if (kind === 'cms' && req.user.role !== 'admin') {
+    throw new AppError(403, 'Only admins can upload site images', { code: 'FORBIDDEN' });
+  }
   const partnerId = StorageService.PARTNER_KINDS.includes(kind) ? (await PartnerService.requireOwnPartner(req.user.id)).id : null;
   const data = await StorageService.createUpload({
     kind,

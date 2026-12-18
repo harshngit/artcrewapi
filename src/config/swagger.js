@@ -29,7 +29,10 @@ const tags = [
   { name: 'Partners', description: 'Partner app: my profile, submit for review, schedule, days off' },
   { name: 'KYC', description: 'Partner app: identity and payout documents (private uploads), status' },
   { name: 'Catalogue', description: 'Partner app: packages (with events) and add-ons' },
-  { name: 'Discovery', description: 'Client app: listings, partner profile, search, availability, favourites' },
+  {
+    name: 'Discovery',
+    description: 'Client app: home feed, categories, cities, listings, partner profile, search + autocomplete, availability, favourites',
+  },
   { name: 'Uploads', description: 'Pre-signed image uploads' },
   { name: 'Enquiries', description: 'Client: send an enquiry to partners. Partner: inbox, CRM status, notes, follow-ups, customers' },
   { name: 'Quotations', description: 'Partner quotes an enquiry; client compares, accepts (→ booking) or declines' },
@@ -50,6 +53,7 @@ const tags = [
   { name: 'Admin · Disputes', description: 'Reported problems: assign, notes, resolve / reject, refund' },
   { name: 'Admin · Reviews', description: 'Moderate reviews (hide / restore)' },
   { name: 'Admin · Search', description: 'Search vocabulary: synonyms, stop words, type words' },
+  { name: 'Admin · Masters', description: 'Categories, cities and home banners' },
   { name: 'Admin · Audit', description: 'Who did what, when' },
 ];
 

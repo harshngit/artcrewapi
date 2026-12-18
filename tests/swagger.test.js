@@ -92,6 +92,7 @@ describe('OpenAPI spec', () => {
       'Admin · Disputes',
       'Admin · Reviews',
       'Admin · Search',
+      'Admin · Masters',
       'Admin · Audit',
     ]);
     const declared = new Set(spec.tags.map((t) => t.name));

@@ -11,6 +11,10 @@ const mounts = [
   ['/partners/me/payouts', require('./payouts.routes')],
   ['/partners/me', require('./partnerEnquiries.routes')],
   ['/search', require('./search.routes')],
+  ['/search', require('./masters.routes').suggest],
+  ['/categories', require('./masters.routes').categories],
+  ['/cities', require('./masters.routes').cities],
+  ['/home', require('./masters.routes').home],
   ['/uploads', require('./uploads.routes')],
   ['/enquiries', require('./enquiries.routes').enquiries],
   ['/quotations', require('./quotations.routes')],
@@ -30,6 +34,9 @@ const mounts = [
   ['/admin/disputes', require('./adminDisputes.routes')],
   ['/admin/reviews', require('./adminReviews.routes')],
   ['/admin/search-terms', require('./adminSearchTerms.routes')],
+  ['/admin/categories', require('./adminMasters.routes').categories],
+  ['/admin/cities', require('./adminMasters.routes').cities],
+  ['/admin/banners', require('./adminMasters.routes').banners],
   ['/admin/audit-logs', require('./adminAudit.routes')],
 ];
 

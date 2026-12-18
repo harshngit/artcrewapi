@@ -87,6 +87,12 @@ const setStatus = async (id, { status, verified }, db = pool) => {
   return rows[0] || null;
 };
 
+// Admin: feature on the home feed until a time (null = stop).
+const setFeatured = async (id, until, db = pool) => {
+  const { rows } = await db.query('UPDATE partners SET featured_until = $2 WHERE id = $1 RETURNING *', [id, until]);
+  return rows[0] || null;
+};
+
 // ── Tags ── returns { [partnerId]: { specialty: [...], amenity: [...], ... } }
 const getTags = async (partnerIds, kinds = null) => {
   if (!partnerIds.length) return {};
@@ -156,7 +162,8 @@ const SORTS = {
   newest: 'p.live_at DESC NULLS LAST',
 };
 
-const listLive = async ({ type, area, category, priceMin, priceMax, sort = 'rating', limit, offset }) => {
+// categoryTerms: lowercase tag values (a category's name + keywords); categoryTypes: partner types it covers.
+const listLive = async ({ type, cityId, area, categoryTerms, categoryTypes, priceMin, priceMax, sort = 'rating', limit, offset }) => {
   const where = [LIVE_SQL];
   const params = [];
   const add = (sql, value) => {
@@ -164,14 +171,16 @@ const listLive = async ({ type, area, category, priceMin, priceMax, sort = 'rati
     where.push(sql.replaceAll('?', `$${params.length}`));
   };
   if (type) add('p.type = ?', type);
+  if (cityId) add('p.city_id = ?', cityId);
   if (area) add("p.area ILIKE '%' || ? || '%'", area);
-  if (category) {
+  if (categoryTerms) {
     add(
       `EXISTS (SELECT 1 FROM partner_tags t WHERE t.partner_id = p.id
-               AND t.kind IN ('specialty', 'niche', 'studio_type') AND lower(t.value) = lower(?))`,
-      category
+               AND t.kind IN ('specialty', 'niche', 'studio_type') AND lower(t.value) = ANY(?::text[]))`,
+      categoryTerms
     );
   }
+  if (categoryTypes) add('p.type::text = ANY(?::text[])', categoryTypes);
   if (priceMin !== undefined) add(`(${STARTING_PRICE_SQL}) >= ?`, priceMin);
   if (priceMax !== undefined) add(`(${STARTING_PRICE_SQL}) <= ?`, priceMax);
 
@@ -240,6 +249,7 @@ module.exports = {
   findLiveByIds,
   updateProfile,
   setStatus,
+  setFeatured,
   getTags,
   replaceTags,
   getMedia,

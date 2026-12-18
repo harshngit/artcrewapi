@@ -8,6 +8,7 @@ const PartnerModel = require('../models/partner.model');
 const UserModel = require('../models/user.model');
 const PartnerService = require('../services/partner.service');
 const KycModel = require('../models/kyc.model');
+const MasterService = require('../services/master.service');
 
 // GET /admin/partners?status=&type=&q=&page=&limit=
 const list = async (req, res) => {
@@ -31,6 +32,7 @@ const ownerView = async (partner) => {
   return {
     ...detail,
     verified: partner.verified,
+    featured_until: partner.featured_until,
     kyc: { status: kyc ? kyc.status : 'not_submitted', submission_id: kyc ? kyc.id : null },
     owner: owner && {
       id: owner.id,
@@ -54,10 +56,11 @@ const getOne = async (req, res) => {
 const update = async (req, res) => {
   const partner = await PartnerModel.findById(req.params.id);
   if (!partner) throw new AppError(404, 'Partner not found', { code: 'NOT_FOUND' });
-  const { status, verified, reason } = req.body;
+  const { status, verified, reason, featured_until: featuredUntil } = req.body;
 
   const updated = await withTransaction(async (db) => {
-    const row = await PartnerModel.setStatus(partner.id, { status, verified }, db);
+    let row = await PartnerModel.setStatus(partner.id, { status, verified }, db);
+    if (featuredUntil !== undefined) row = await PartnerModel.setFeatured(partner.id, featuredUntil, db);
     await audit(
       {
         actorId: req.user.id,
@@ -67,6 +70,7 @@ const update = async (req, res) => {
         meta: {
           ...(status !== undefined ? { status: { from: partner.status, to: status } } : {}),
           ...(verified !== undefined ? { verified: { from: partner.verified, to: verified } } : {}),
+          ...(featuredUntil !== undefined ? { featured_until: featuredUntil } : {}),
           reason: reason || null,
         },
         ip: req.ip,
@@ -75,6 +79,7 @@ const update = async (req, res) => {
     );
     return row;
   });
+  MasterService.clearHomeCache();
   return successResponse(res, 200, 'Partner updated', await ownerView(updated));
 };
 

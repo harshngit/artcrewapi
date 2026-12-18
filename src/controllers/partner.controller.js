@@ -6,6 +6,7 @@ const PartnerModel = require('../models/partner.model');
 const UserModel = require('../models/user.model');
 const ScheduleModel = require('../models/schedule.model');
 const PartnerService = require('../services/partner.service');
+const MasterService = require('../services/master.service');
 const CatalogueService = require('../services/catalogue.service');
 const AvailabilityService = require('../services/availability.service');
 
@@ -139,14 +140,19 @@ const deleteAddon = async (req, res) => {
 
 // ─────────────────────────── Public ───────────────────────────
 
-// GET /partners?type=&area=&category=&price_min=&price_max=&sort=&page=&limit=
+// GET /partners?city=&type=&area=&category=&price_min=&price_max=&sort=&page=&limit=
+// category: a category slug (wedding, baby-kids …) matches its name + keywords; any other text matches a tag.
 const list = async (req, res) => {
   const q = req.query;
   const pg = getPagination(q);
+  const category = q.category ? await MasterService.categoryTerms(String(q.category).trim()) : null;
+  const city = q.city ? await MasterService.resolveCity(String(q.city).trim()) : null;
   const { partners, total } = await PartnerModel.listLive({
     type: q.type === 'photographer' ? 'freelancer' : q.type, // the app's name for freelancers
+    cityId: city ? city.id : undefined,
     area: q.area ? String(q.area).trim() : undefined,
-    category: q.category ? String(q.category).trim() : undefined,
+    categoryTerms: category ? category.terms : undefined,
+    categoryTypes: category ? category.types : undefined,
     priceMin: q.price_min !== undefined ? Number(q.price_min) : undefined,
     priceMax: q.price_max !== undefined ? Number(q.price_max) : undefined,
     sort: q.sort,
