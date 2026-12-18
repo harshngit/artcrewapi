@@ -3,3 +3,6 @@ coverage
 logs
 package-lock.json
 docs/api/openapi.json
+
+# Local editor / Claude Code settings: not app code
+.claude
