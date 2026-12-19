@@ -106,7 +106,7 @@ CREATE INDEX idx_selections_gallery ON photo_selections(gallery_id);
 CREATE TABLE gallery_events (
   id             BIGSERIAL PRIMARY KEY,
   gallery_id     UUID NOT NULL REFERENCES galleries(id) ON DELETE CASCADE,
-  event          VARCHAR(10) NOT NULL CHECK (event IN ('view', 'download', 'face_search')),
+  event          VARCHAR(12) NOT NULL CHECK (event IN ('view', 'download', 'face_search')),
   user_id        UUID REFERENCES users(id) ON DELETE SET NULL,
   share_link_id  UUID REFERENCES gallery_share_links(id) ON DELETE SET NULL,
   media_count    INT NOT NULL DEFAULT 0,
