@@ -67,6 +67,9 @@ const env = {
     // Private files (KYC documents) with STORAGE_DRIVER=local. Never served by /files; only through signed links.
     privateDir: path.resolve(process.env.PRIVATE_UPLOAD_DIR || path.join(__dirname, '..', '..', 'uploads-private')),
     maxUploadBytes: int(process.env.UPLOAD_MAX_MB, 10) * 1024 * 1024,
+    // Delivered gallery files: full-resolution photos and videos.
+    galleryMaxImageBytes: int(process.env.GALLERY_MAX_IMAGE_MB, 50) * 1024 * 1024,
+    galleryMaxVideoBytes: int(process.env.GALLERY_MAX_VIDEO_MB, 2048) * 1024 * 1024,
     s3: {
       bucket: process.env.S3_BUCKET,
       region: process.env.S3_REGION || 'auto',
@@ -156,6 +159,16 @@ const env = {
     serviceAccountFile: process.env.FIREBASE_SERVICE_ACCOUNT_FILE || '',
   },
 
+  // Face search in galleries ("find my photos" from a selfie).
+  //   rekognition → AWS Rekognition (same AWS keys as S3; region S3_REGION or FACE_REGION)
+  //   mock → pretends every indexed photo matches (testing) · off → face search unavailable (503)
+  face: {
+    mode: process.env.FACE_MODE || (isProd ? 'off' : 'mock'),
+    region: process.env.FACE_REGION || process.env.S3_REGION || 'ap-south-1',
+    matchThreshold: Number(process.env.FACE_MATCH_THRESHOLD || 90), // % similarity
+    galleryDays: int(process.env.GALLERY_DEFAULT_DAYS, 365), // a published gallery stays online this long by default
+  },
+
   // Masked calls between client and partner.
   //   exotel → real calls through an ExoPhone · mock → pretends to connect (testing) · off → 503
   calls: {
@@ -222,6 +235,12 @@ const validateEnv = (e) => {
   if (e.push) {
     if (!['fcm', 'log', 'off'].includes(e.push.mode)) throw new Error("PUSH_MODE must be 'fcm', 'log' or 'off'");
     if (e.push.mode === 'fcm' && !e.push.serviceAccountFile) throw new Error('PUSH_MODE=fcm needs FIREBASE_SERVICE_ACCOUNT_FILE');
+  }
+  if (e.face) {
+    if (!['rekognition', 'mock', 'off'].includes(e.face.mode)) throw new Error("FACE_MODE must be 'rekognition', 'mock' or 'off'");
+    if (e.face.mode === 'rekognition' && !(e.storage.s3.accessKeyId && e.storage.s3.secretAccessKey)) {
+      throw new Error('FACE_MODE=rekognition needs the AWS keys (S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY)');
+    }
   }
   if (e.calls) {
     if (!['exotel', 'mock', 'off'].includes(e.calls.mode)) throw new Error("CALLS_MODE must be 'exotel', 'mock' or 'off'");

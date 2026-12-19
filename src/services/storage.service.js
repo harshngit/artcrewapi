@@ -14,6 +14,8 @@
 // links only (S3 pre-signed GET, or GET /api/v1/uploads/private/<key>?expires=&sig= with the local driver):
 //   kyc/{partner_id}/{doc_type}/{YYYY-MM-DD}/{uuid}.pdf|jpg|...
 //   chats/{booking_id}/{YYYY-MM-DD}/{uuid}.jpg
+//   galleries/{booking_id}/{folder_id}/{YYYY-MM-DD}/{uuid}.jpg|mp4   delivered photos and videos
+//   albums/{booking_id}/{YYYY-MM-DD}/{uuid}.jpg                       album design pages
 // With S3 they share the bucket; the bucket policy must let the CDN read only users/* and partners/*.
 const crypto = require('crypto');
 const fs = require('fs/promises');
@@ -36,15 +38,31 @@ const DOC_TYPES = ['aadhaar_front', 'aadhaar_back', 'pan', 'gst_certificate', 'b
 const DOC_CONTENT_TYPES = { ...TYPES, 'application/pdf': 'pdf' };
 const KYC_KEY_RE = new RegExp(`^kyc/${UUID}/(${DOC_TYPES.join('|')})/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic|pdf)$`);
 const CHAT_KEY_RE = new RegExp(`^chats/${UUID}/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic)$`);
+const GALLERY_TYPES = { ...TYPES, 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
+const GALLERY_KEY_RE = new RegExp(`^galleries/${UUID}/${UUID}/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic|mp4|mov)$`);
+const ALBUM_KEY_RE = new RegExp(`^albums/${UUID}/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp)$`);
 const VIEW_TTL_SECONDS = 5 * 60;
 
 const userPrefix = (userId) => `users/${userId}/`;
 const partnerPrefix = (partnerId) => `partners/${partnerId}/`;
 const kycPrefix = (partnerId, docType) => `kyc/${partnerId}/${docType}/`;
 const chatPrefix = (bookingId) => `chats/${bookingId}/`;
-const isPrivateKey = (key) => KYC_KEY_RE.test(key) || CHAT_KEY_RE.test(key);
-// What a private key may contain: documents can be PDFs, chat photos are images only.
-const allowedTypes = (key) => (KYC_KEY_RE.test(key) ? DOC_CONTENT_TYPES : TYPES);
+const galleryPrefix = (bookingId, folderId) => `galleries/${bookingId}/${folderId}/`;
+const albumPrefix = (bookingId) => `albums/${bookingId}/`;
+const isPrivateKey = (key) => [KYC_KEY_RE, CHAT_KEY_RE, GALLERY_KEY_RE, ALBUM_KEY_RE].some((re) => re.test(key));
+// What a private key may contain: documents can be PDFs, galleries also take videos, the rest images only.
+const allowedTypes = (key) => {
+  if (KYC_KEY_RE.test(key)) return DOC_CONTENT_TYPES;
+  if (GALLERY_KEY_RE.test(key)) return GALLERY_TYPES;
+  return TYPES;
+};
+const isVideo = (contentType) => String(contentType).startsWith('video/');
+// Gallery photos (full resolution) and videos may be larger than profile images.
+const maxBytesFor = (key, contentType) => {
+  if (GALLERY_KEY_RE.test(key)) return isVideo(contentType) ? env.storage.galleryMaxVideoBytes : env.storage.galleryMaxImageBytes;
+  if (ALBUM_KEY_RE.test(key)) return env.storage.galleryMaxImageBytes;
+  return env.storage.maxUploadBytes;
+};
 
 // kind 'profile' → the user's folder; partner images → the partner's folder (partnerId required).
 const buildKey = ({ kind, userId, partnerId, contentType }) => {
@@ -85,9 +103,9 @@ const s3Client = () => {
   return s3;
 };
 
-const assertSize = (sizeBytes, what) => {
-  if (sizeBytes > env.storage.maxUploadBytes) {
-    throw new AppError(422, `${what} can be at most ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB`, {
+const assertSize = (sizeBytes, what, max = env.storage.maxUploadBytes) => {
+  if (sizeBytes > max) {
+    throw new AppError(422, `${what} can be at most ${Math.round(max / 1024 / 1024)} MB`, {
       code: 'FILE_TOO_LARGE',
       errors: [{ field: 'size_bytes', message: 'File is too large' }],
     });
@@ -138,6 +156,61 @@ const createChatUpload = async ({ bookingId, contentType, sizeBytes }) => {
   };
 };
 
+const ticket = async (key, contentType, sizeBytes) => ({
+  upload_url: await presignPut({ key, contentType, sizeBytes }),
+  method: 'PUT',
+  headers: { 'Content-Type': contentType },
+  key,
+  expires_in: URL_TTL_SECONDS,
+});
+
+// A gallery photo / video upload (private), into the gallery folder.
+const createGalleryUpload = async ({ bookingId, folderId, contentType, sizeBytes }) => {
+  const video = isVideo(contentType);
+  assertSize(sizeBytes, video ? 'Videos' : 'Photos', video ? env.storage.galleryMaxVideoBytes : env.storage.galleryMaxImageBytes);
+  return ticket(
+    `${galleryPrefix(bookingId, folderId)}${todayIst()}/${crypto.randomUUID()}.${GALLERY_TYPES[contentType]}`,
+    contentType,
+    sizeBytes
+  );
+};
+
+// An album design page (private).
+const createAlbumUpload = async ({ bookingId, contentType, sizeBytes }) => {
+  assertSize(sizeBytes, 'Album pages', env.storage.galleryMaxImageBytes);
+  return ticket(`${albumPrefix(bookingId)}${todayIst()}/${crypto.randomUUID()}.${TYPES[contentType]}`, contentType, sizeBytes);
+};
+
+// The whole object (face indexing with the local driver). Null when missing.
+const readObject = async (key) => {
+  if (env.storage.driver === 's3') {
+    const { GetObjectCommand } = require('@aws-sdk/client-s3');
+    try {
+      const res = await s3Client().send(new GetObjectCommand({ Bucket: env.storage.s3.bucket, Key: key }));
+      return Buffer.from(await res.Body.transformToByteArray());
+    } catch (err) {
+      if (err.name === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404) return null;
+      throw err;
+    }
+  }
+  try {
+    return await fs.readFile(localPath(key));
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+};
+
+// Removes a stored object (deleted gallery photos). A missing object is fine.
+const deleteObject = async (key) => {
+  if (env.storage.driver === 's3') {
+    const { DeleteObjectCommand } = require('@aws-sdk/client-s3');
+    await s3Client().send(new DeleteObjectCommand({ Bucket: env.storage.s3.bucket, Key: key }));
+    return;
+  }
+  await fs.rm(localPath(key), { force: true });
+};
+
 const createPrivateUpload = async ({ partnerId, docType, contentType, sizeBytes }) => {
   assertSize(sizeBytes, 'Documents');
   const key = `${kycPrefix(partnerId, docType)}${todayIst()}/${crypto.randomUUID()}.${DOC_CONTENT_TYPES[contentType]}`;
@@ -176,8 +249,8 @@ const readHead = async (key, bytes = 16) => {
   }
 };
 
-// A short-lived link to view one private file (admins reviewing KYC).
-const privateUrl = async (key, contentType, ttl = VIEW_TTL_SECONDS) => {
+// A short-lived link to view one private file. `download`: a file name to save as (attachment) instead of inline.
+const privateUrl = async (key, contentType, ttl = VIEW_TTL_SECONDS, { download = null } = {}) => {
   if (env.storage.driver === 's3') {
     const { GetObjectCommand } = require('@aws-sdk/client-s3');
     const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -187,7 +260,7 @@ const privateUrl = async (key, contentType, ttl = VIEW_TTL_SECONDS) => {
         Bucket: env.storage.s3.bucket,
         Key: key,
         ResponseContentType: contentType,
-        ResponseContentDisposition: 'inline',
+        ResponseContentDisposition: download ? `attachment; filename="${download.replace(/[^\w.-]/g, '_')}"` : 'inline',
         ResponseCacheControl: 'private, no-store',
       }),
       { expiresIn: ttl }
@@ -204,11 +277,22 @@ const openPrivateLocal = async ({ key, expires, sig }) => {
   if (!isPrivateKey(key) || !/^\d+$/.test(String(expires)) || Number(expires) < Math.floor(Date.now() / 1000)) throw invalid();
   if (!sigMatches(sign(key, '', expires, 'view'), sig)) throw invalid();
   const ext = key.split('.').pop();
-  const contentType = Object.keys(DOC_CONTENT_TYPES).find((t) => DOC_CONTENT_TYPES[t] === ext);
+  const all = { ...DOC_CONTENT_TYPES, ...GALLERY_TYPES };
+  const contentType = Object.keys(all).find((t) => all[t] === ext);
   return { file: localPath(key), contentType };
 };
 
-const LABELS = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/heic': 'HEIC', 'application/pdf': 'PDF' };
+const LABELS = {
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+  'image/webp': 'WebP',
+  'image/heic': 'HEIC',
+  'application/pdf': 'PDF',
+  'video/mp4': 'MP4',
+  'video/quicktime': 'MOV',
+};
+// ISO-BMFF files start with a 'ftyp' box; its brand (bytes 8–12) tells HEIF images from QuickTime and MP4 video.
+const HEIC_BRANDS = ['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'heim', 'heis'];
 
 // The real file type from its first bytes (its signature), or null when it is none of the allowed types.
 // Only real images (and PDFs, for documents) are stored and served, whatever the file name or declared type says.
@@ -218,7 +302,11 @@ const detectType = (buf) => {
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
-  if (buf.subarray(4, 8).toString('latin1') === 'ftyp') return 'image/heic';
+  if (buf.subarray(4, 8).toString('latin1') === 'ftyp') {
+    const brand = buf.subarray(8, 12).toString('latin1');
+    if (HEIC_BRANDS.includes(brand)) return 'image/heic';
+    return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4';
+  }
   return null;
 };
 
@@ -247,7 +335,7 @@ const saveLocal = async ({ key, expires, sig, contentType, body }) => {
   if (!sigMatches(sign(key, contentType || '', expires), sig)) throw invalid();
 
   if (!Buffer.isBuffer(body) || !body.length) throw new AppError(400, 'Empty upload', { code: 'BAD_REQUEST' });
-  if (body.length > env.storage.maxUploadBytes) throw new AppError(413, 'File is too large', { code: 'FILE_TOO_LARGE' });
+  if (body.length > maxBytesFor(key, contentType)) throw new AppError(413, 'File is too large', { code: 'FILE_TOO_LARGE' });
   const detected = detectType(body);
   if (detected !== contentType) throw typeMismatch(contentType, detected, isPrivate ? allowedTypes(key) : TYPES);
 
@@ -311,6 +399,14 @@ module.exports = {
   kycPrefix,
   chatPrefix,
   createChatUpload,
+  createGalleryUpload,
+  createAlbumUpload,
+  readObject,
+  deleteObject,
+  galleryPrefix,
+  albumPrefix,
+  isVideo,
+  GALLERY_TYPES,
   isPrivateKey,
   DOC_TYPES,
   DOC_CONTENT_TYPES,

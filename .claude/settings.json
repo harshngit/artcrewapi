@@ -12,7 +12,9 @@
       "Bash(node -e ' *)",
       "Bash(grep -n \"verified: { type: boolean }$\\\\|reason: { type: string, maxLength: 300 }\" src/routes/adminPartner.routes.js)",
       "Bash(grep -n \"const KINDS\\\\|users/\\\\${UUID}/\\(profile|reference\\)|\\\\|const folder = \\\\[\" src/services/storage.service.js)",
-      "Bash(node \"C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-artcrew-backend/67e1b110-7d96-46ef-97b4-e27eb015b2ae/scratchpad/masters-wire.js\")"
+      "Bash(node \"C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-artcrew-backend/67e1b110-7d96-46ef-97b4-e27eb015b2ae/scratchpad/masters-wire.js\")",
+      "Bash(git checkout *)",
+      "Bash(node \"C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-artcrew-backend/67e1b110-7d96-46ef-97b4-e27eb015b2ae/scratchpad/gallery-wire.js\")"
     ],
     "additionalDirectories": [
       "d:\\Clients\\artcrew\\backend\\db\\migrations"

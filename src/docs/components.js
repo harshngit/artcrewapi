@@ -804,6 +804,125 @@ const schemas = {
       created_at: { type: 'string', format: 'date-time' },
     },
   },
+  // ── Galleries & albums ──
+  Gallery: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      title: { type: 'string' },
+      status: { type: 'string', enum: ['draft', 'published'] },
+      booking: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          code: { type: 'string' },
+          status: { type: 'string' },
+          dates: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      partner: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
+      client: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
+      published_at: { type: 'string', format: 'date-time', nullable: true },
+      expected_delivery_date: { type: 'string', format: 'date', nullable: true },
+      expires_at: { type: 'string', format: 'date-time', nullable: true },
+      photo_count: { type: 'integer' },
+      video_count: { type: 'integer' },
+      settings: {
+        type: 'object',
+        properties: {
+          downloads_allowed: { type: 'boolean' },
+          client_can_share: { type: 'boolean' },
+          face_search_enabled: { type: 'boolean' },
+          album_pick_limit: { type: 'integer', nullable: true },
+          cover_media_id: { type: 'string', nullable: true },
+        },
+      },
+      face_search: {
+        type: 'object',
+        properties: {
+          available: { type: 'boolean', description: 'Show the "Find my photos" button' },
+          indexed: { type: 'integer', description: 'Partner / staff only' },
+          pending: { type: 'integer', description: 'Partner / staff only' },
+        },
+      },
+      selection_submitted_at: { type: 'string', format: 'date-time', nullable: true },
+      folders: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            name: { type: 'string', example: 'Haldi' },
+            sort_order: { type: 'integer' },
+            media_count: { type: 'integer' },
+            cover_url: { type: 'string', nullable: true },
+          },
+        },
+      },
+      url_ttl: { type: 'integer', example: 3600 },
+      created_at: { type: 'string', format: 'date-time' },
+    },
+  },
+  GalleryMedia: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      folder_id: { type: 'string', format: 'uuid' },
+      kind: { type: 'string', enum: ['image', 'video'] },
+      content_type: { type: 'string', example: 'image/jpeg' },
+      url: { type: 'string', description: 'Signed link, valid 1 hour' },
+      favourite: { type: 'boolean' },
+      for_album: { type: 'boolean' },
+      rejected: { type: 'boolean' },
+      similarity: { type: 'number', description: 'Face search results only (%)' },
+      face_status: { type: 'string', enum: ['pending', 'indexed', 'no_faces', 'failed', 'skipped'], description: 'Partner / staff only' },
+      faces_count: { type: 'integer', description: 'Partner / staff only' },
+      created_at: { type: 'string', format: 'date-time' },
+    },
+  },
+  Album: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      title: { type: 'string' },
+      status: { type: 'string', enum: ['draft', 'in_review', 'changes_requested', 'approved'] },
+      booking: { type: 'object', properties: { id: { type: 'string' }, code: { type: 'string' } } },
+      partner: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
+      client: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
+      current_version: { type: 'integer' },
+      approved_at: { type: 'string', format: 'date-time', nullable: true },
+      versions: {
+        type: 'array',
+        description: 'Newest first',
+        items: {
+          type: 'object',
+          properties: {
+            version: { type: 'integer' },
+            note: { type: 'string', nullable: true },
+            submitted_at: { type: 'string', format: 'date-time' },
+            pages: { type: 'array', items: { type: 'object', properties: { page: { type: 'integer' }, url: { type: 'string' } } } },
+          },
+        },
+      },
+      feedback: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            version: { type: 'integer' },
+            page: { type: 'integer', nullable: true },
+            comment: { type: 'string' },
+            created_at: { type: 'string', format: 'date-time' },
+            author: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
+          },
+        },
+      },
+      can_review: { type: 'boolean' },
+      can_submit: { type: 'boolean' },
+      url_ttl: { type: 'integer' },
+    },
+  },
   // ── Masters & home (Set 1) ──
   Category: {
     type: 'object',

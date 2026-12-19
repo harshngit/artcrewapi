@@ -127,7 +127,10 @@ router.post('/', authenticate, v.createUpload, validate, ctrl.createUpload);
  *             example: { success: false, message: 'Declared image/png but the file is a JPEG. Send content_type image/jpeg.', code: INVALID_IMAGE, declared_type: image/png, detected_type: image/jpeg }
  *       500: { $ref: '#/components/responses/ServerError' }
  */
-router.put('/local/*key', express.raw({ type: () => true, limit: env.storage.maxUploadBytes + 1024 }), ctrl.putLocal);
+// Only local storage receives bytes here; with S3 the body is never read (so no big buffer in production).
+const LOCAL_BODY_LIMIT =
+  env.storage.driver === 'local' ? Math.max(env.storage.maxUploadBytes, env.storage.galleryMaxVideoBytes) + 1024 : 1024;
+router.put('/local/*key', express.raw({ type: () => true, limit: LOCAL_BODY_LIMIT }), ctrl.putLocal);
 
 /**
  * @swagger
