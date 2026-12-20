@@ -51,7 +51,7 @@ const findWithParties = async (id, db = pool, { forUpdate = false } = {}) => {
 // `edited`: an edit of an existing reply (keeps reply_at, stamps reply_edited_at). text null removes the reply.
 const setReply = async (db, id, text, { edited = false } = {}) => {
   await db.query(
-    `UPDATE reviews SET reply = $2,
+    `UPDATE reviews SET reply = $2::text,
             reply_at = CASE WHEN $2::text IS NULL THEN NULL WHEN $3 THEN reply_at ELSE NOW() END,
             reply_edited_at = CASE WHEN $2::text IS NOT NULL AND $3 THEN NOW() ELSE NULL END
      WHERE id = $1`,
