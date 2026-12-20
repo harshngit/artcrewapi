@@ -64,6 +64,8 @@ const dashboard = async (from, to) => {
               (SELECT COUNT(*) FROM disputes WHERE status IN ('open', 'in_review'))::int AS disputes_open,
               (SELECT COUNT(*) FROM payments WHERE kind = 'refund' AND status = 'failed')::int AS refunds_failed,
               (SELECT COUNT(*) FROM bookings WHERE status = 'pending')::int AS awaiting_partner,
+              (SELECT COUNT(*) FROM tickets WHERE status NOT IN ('resolved', 'closed'))::int AS tickets_open,
+              (SELECT COUNT(*) FROM tickets WHERE first_response_at IS NULL AND status NOT IN ('resolved', 'closed') AND first_response_due_at < NOW())::int AS tickets_overdue,
               (SELECT COALESCE(SUM(GREATEST(advance - refund_amount - commission, 0)), 0)
                  FROM bookings WHERE status = 'completed' AND payout_id IS NULL)::bigint AS payouts_due`
     ),

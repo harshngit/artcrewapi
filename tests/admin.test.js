@@ -63,6 +63,8 @@ describe('dashboard', () => {
       'disputes_open',
       'refunds_failed',
       'awaiting_partner',
+      'tickets_open',
+      'tickets_overdue',
       'payouts_due',
     ]);
 

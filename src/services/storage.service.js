@@ -16,6 +16,7 @@
 //   chats/{booking_id}/{YYYY-MM-DD}/{uuid}.jpg
 //   galleries/{booking_id}/{folder_id}/{YYYY-MM-DD}/{uuid}.jpg|mp4   delivered photos and videos
 //   albums/{booking_id}/{YYYY-MM-DD}/{uuid}.jpg                       album design pages
+//   tickets/{author_user_id}/{YYYY-MM-DD}/{uuid}.jpg|pdf              support-ticket attachments
 // With S3 they share the bucket; the bucket policy must let the CDN read only users/* and partners/*.
 const crypto = require('crypto');
 const fs = require('fs/promises');
@@ -41,6 +42,7 @@ const CHAT_KEY_RE = new RegExp(`^chats/${UUID}/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(j
 const GALLERY_TYPES = { ...TYPES, 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
 const GALLERY_KEY_RE = new RegExp(`^galleries/${UUID}/${UUID}/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic|mp4|mov)$`);
 const ALBUM_KEY_RE = new RegExp(`^albums/${UUID}/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp)$`);
+const TICKET_KEY_RE = new RegExp(`^tickets/${UUID}/\\d{4}-\\d{2}-\\d{2}/${UUID}\\.(jpg|png|webp|heic|pdf)$`);
 const VIEW_TTL_SECONDS = 5 * 60;
 
 const userPrefix = (userId) => `users/${userId}/`;
@@ -49,10 +51,11 @@ const kycPrefix = (partnerId, docType) => `kyc/${partnerId}/${docType}/`;
 const chatPrefix = (bookingId) => `chats/${bookingId}/`;
 const galleryPrefix = (bookingId, folderId) => `galleries/${bookingId}/${folderId}/`;
 const albumPrefix = (bookingId) => `albums/${bookingId}/`;
-const isPrivateKey = (key) => [KYC_KEY_RE, CHAT_KEY_RE, GALLERY_KEY_RE, ALBUM_KEY_RE].some((re) => re.test(key));
+const ticketPrefix = (userId) => `tickets/${userId}/`;
+const isPrivateKey = (key) => [KYC_KEY_RE, CHAT_KEY_RE, GALLERY_KEY_RE, ALBUM_KEY_RE, TICKET_KEY_RE].some((re) => re.test(key));
 // What a private key may contain: documents can be PDFs, galleries also take videos, the rest images only.
 const allowedTypes = (key) => {
-  if (KYC_KEY_RE.test(key)) return DOC_CONTENT_TYPES;
+  if (KYC_KEY_RE.test(key) || TICKET_KEY_RE.test(key)) return DOC_CONTENT_TYPES;
   if (GALLERY_KEY_RE.test(key)) return GALLERY_TYPES;
   return TYPES;
 };
@@ -173,6 +176,12 @@ const createGalleryUpload = async ({ bookingId, folderId, contentType, sizeBytes
     contentType,
     sizeBytes
   );
+};
+
+// A support-ticket attachment (screenshot or PDF), private, in the author's folder.
+const createTicketUpload = async ({ userId, contentType, sizeBytes }) => {
+  assertSize(sizeBytes, 'Attachments');
+  return ticket(`${ticketPrefix(userId)}${todayIst()}/${crypto.randomUUID()}.${DOC_CONTENT_TYPES[contentType]}`, contentType, sizeBytes);
 };
 
 // An album design page (private).
@@ -401,6 +410,8 @@ module.exports = {
   createChatUpload,
   createGalleryUpload,
   createAlbumUpload,
+  createTicketUpload,
+  ticketPrefix,
   readObject,
   deleteObject,
   galleryPrefix,

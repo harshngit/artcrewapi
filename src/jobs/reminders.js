@@ -3,12 +3,14 @@
 //   shoot_today      confirmed, shoot starts today, from 07:00      → client + partner
 //   respond_soon     pending, partner's deadline within 2 hours     → partner
 //   review_reminder  completed 1–7 days ago, not reviewed          → client
+//   tickets          resolved support tickets with no reply for 7 days → closed
 //   followup_due     a partner's CRM follow-up on an enquiry is due  → partner
 // Moving a booking clears its shoot reminders so they go out again for the new date.
 const pool = require('../config/db');
 const logger = require('../utils/logger');
 const Notify = require('../services/notification.service');
 const EnquiryModel = require('../models/enquiry.model');
+const TicketService = require('../services/ticket.service');
 const { todayIst, currentHourIst, addDays } = require('../utils/dates');
 
 const INTERVAL_MS = 5 * 60 * 1000;
@@ -77,6 +79,8 @@ const run = async (now = { today: todayIst(), hour: currentHourIst() }) => {
     });
     sent += 1;
   }
+  // Support tickets marked resolved that the user never answered close after 7 days.
+  sent += (await TicketService.autoClose()).length;
   return sent;
 };
 

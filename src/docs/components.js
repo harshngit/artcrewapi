@@ -804,6 +804,74 @@ const schemas = {
       created_at: { type: 'string', format: 'date-time' },
     },
   },
+  // ── Support tickets ──
+  TicketMessage: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      author_role: { type: 'string', enum: ['user', 'staff', 'system'] },
+      author: { type: 'object', nullable: true, properties: { id: { type: 'string' }, name: { type: 'string' } } },
+      body: { type: 'string', nullable: true },
+      attachments: {
+        type: 'array',
+        items: { type: 'object', properties: { content_type: { type: 'string' }, url: { type: 'string', description: 'Signed, 1 hour' } } },
+      },
+      internal: { type: 'boolean', description: 'Staff-only note (admin view only)' },
+      created_at: { type: 'string', format: 'date-time' },
+    },
+  },
+  Ticket: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      code: { type: 'string', example: 'T1001' },
+      category: { type: 'string', enum: ['booking', 'payment', 'refund', 'account', 'partner_onboarding', 'app_bug', 'other'] },
+      subject: { type: 'string' },
+      status: { type: 'string', enum: ['open', 'in_progress', 'waiting_on_user', 'resolved', 'closed'] },
+      priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] },
+      booking: {
+        type: 'object',
+        nullable: true,
+        properties: { id: { type: 'string' }, code: { type: 'string' }, status: { type: 'string' } },
+      },
+      unread: { type: 'boolean', description: 'Support replied and you have not opened it' },
+      can_reopen: { type: 'boolean' },
+      can_rate: { type: 'boolean' },
+      satisfaction_rating: { type: 'integer', nullable: true },
+      last_message_at: { type: 'string', format: 'date-time' },
+      last_message_by: { type: 'string', enum: ['user', 'staff'] },
+      resolved_at: { type: 'string', format: 'date-time', nullable: true },
+      closed_at: { type: 'string', format: 'date-time', nullable: true },
+      messages: { type: 'array', description: 'Detail view, oldest first', items: { $ref: '#/components/schemas/TicketMessage' } },
+      created_at: { type: 'string', format: 'date-time' },
+    },
+  },
+  AdminTicket: {
+    allOf: [
+      { $ref: '#/components/schemas/Ticket' },
+      {
+        type: 'object',
+        properties: {
+          user: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              name: { type: 'string' },
+              phone: { type: 'string' },
+              email: { type: 'string' },
+              role: { type: 'string' },
+            },
+          },
+          assigned_to: { type: 'object', nullable: true, properties: { id: { type: 'string' }, name: { type: 'string' } } },
+          first_response_due_at: { type: 'string', format: 'date-time', description: 'SLA deadline for the first staff reply' },
+          first_response_at: { type: 'string', format: 'date-time', nullable: true },
+          overdue: { type: 'boolean', description: 'No staff reply yet and past the deadline' },
+          awaiting_staff: { type: 'boolean', description: 'The user replied last' },
+          satisfaction_comment: { type: 'string', nullable: true },
+        },
+      },
+    ],
+  },
   // ── Galleries & albums ──
   Gallery: {
     type: 'object',
@@ -1242,7 +1310,15 @@ const schemas = {
       money: { gmv: 910000, advance_collected: 281000, refunded: 18000, net_collected: 263000, commission: 85000 },
       users: { customers_total: 1250, partners_total: 96, new_customers: 210, new_partners: 14 },
       partners: { live: 61, pending_kyc: 6, draft: 25, suspended: 4 },
-      queues: { kyc_pending: 4, disputes_open: 2, refunds_failed: 1, awaiting_partner: 3, payouts_due: 51300 },
+      queues: {
+        kyc_pending: 4,
+        disputes_open: 2,
+        refunds_failed: 1,
+        awaiting_partner: 3,
+        tickets_open: 9,
+        tickets_overdue: 1,
+        payouts_due: 51300,
+      },
       daily: [{ date: '2026-12-16', bookings: 3, gmv: 64000 }],
     },
   },

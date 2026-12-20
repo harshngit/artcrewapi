@@ -19,7 +19,7 @@ router.use(authenticate, authorize('admin', 'support', 'finance'));
  *         `net_collected` (advance − refunds), `commission` (Art Crew's earnings).
  *       - `users`, `partners`: totals and new sign-ups in the range; partners by status.
  *       - `queues` (right now, not range-bound): KYC to review, open disputes, failed refunds, bookings waiting for the
- *         partner, payouts due (₹).
+ *         partner, open support tickets, tickets past their first-reply deadline, payouts due (₹).
  *       - `daily`: bookings and GMV per day, for the chart.
  *     x-roles: [admin, support, finance]
  *     parameters:
