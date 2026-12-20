@@ -129,6 +129,9 @@ const env = {
       webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
     },
     businessName: process.env.PAYMENTS_BUSINESS_NAME || 'Art Crew',
+    businessAddress: process.env.BUSINESS_ADDRESS || '',
+    businessGstin: process.env.BUSINESS_GSTIN || '',
+    businessEmail: process.env.BUSINESS_EMAIL || '',
   },
 
   booking: {

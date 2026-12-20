@@ -529,6 +529,7 @@ const refundAdvance = async (bookingId, amount, reason) => {
       amount,
       refundId: r.refund_id,
       status: r.status,
+      reason,
     });
   } catch (err) {
     logger.error(`[refund] booking ${bookingId} failed:`, err?.error?.description || err.message);
@@ -539,6 +540,7 @@ const refundAdvance = async (bookingId, amount, reason) => {
       amount,
       status: 'failed',
       failureReason: String(err?.error?.description || err.message).slice(0, 300),
+      reason,
     });
   }
 };

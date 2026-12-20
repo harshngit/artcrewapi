@@ -91,4 +91,86 @@ const render = (b) =>
     doc.end();
   });
 
-module.exports = { render };
+// Art Crew's name / address / GSTIN / email block, top left.
+const header = (doc, subtitle) => {
+  const p = env.payments;
+  doc.fontSize(20).font('Helvetica-Bold').fillColor('#000').text(p.businessName, 48, 48);
+  doc.fontSize(9).font('Helvetica').fillColor('#555');
+  if (p.businessAddress) doc.text(p.businessAddress);
+  if (p.businessGstin) doc.text(`GSTIN: ${p.businessGstin}`);
+  if (p.businessEmail) doc.text(p.businessEmail);
+  doc.moveDown(0.5).fontSize(12).font('Helvetica-Bold').fillColor('#000').text(subtitle);
+  doc.moveDown(1).fontSize(10);
+};
+
+const METHODS = { upi: 'UPI', card: 'Card', netbanking: 'Net banking', wallet: 'Wallet', emi: 'EMI' };
+
+// One payment (advance) or refund. `payment` = a PaymentHistoryModel row; `client` = the user.
+const renderReceipt = ({ payment: p, number, client }) =>
+  new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 48 });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+    const left = 48;
+    const right = doc.page.width - 48;
+    const refund = p.kind === 'refund';
+
+    header(doc, refund ? 'Refund receipt' : 'Payment receipt');
+    const meta = [
+      ['Receipt no.', number],
+      ['Date', when(p.created_at)],
+      ['Booking', p.booking_code],
+      ['Shoot', slot({ dates: p.date_list, start_hour: p.start_hour, end_hour: p.start_hour === null ? null : p.start_hour + p.hours })],
+      ['Partner', `${p.partner_name || '-'} (${p.partner_type})`],
+    ];
+    if (refund) {
+      meta.push([
+        'Status',
+        p.status === 'processed' ? `Refunded on ${when(p.updated_at)}` : 'Refund initiated, on its way to your account',
+      ]);
+      if (p.reason) meta.push(['Reason', p.reason]);
+      if (p.gateway === 'razorpay' && p.gateway_refund_id) meta.push(['Refund reference', p.gateway_refund_id]);
+    } else {
+      meta.push(['Paid by', METHODS[p.method] || p.method || 'Online']);
+      if (p.gateway === 'razorpay' && p.gateway_payment_id) meta.push(['Payment reference', p.gateway_payment_id]);
+    }
+    for (const [k, v] of meta) doc.font('Helvetica-Bold').text(`${k}: `, { continued: true }).font('Helvetica').text(v);
+    doc.moveDown();
+
+    doc.font('Helvetica-Bold').text(refund ? 'Refunded to' : 'Received from');
+    doc.font('Helvetica').text(client.name || '-');
+    if (client.email) doc.text(client.email);
+    if (client.phone) doc.text(client.phone);
+    doc.moveDown();
+
+    doc.moveTo(left, doc.y).lineTo(right, doc.y).strokeColor('#ccc').stroke();
+    doc.moveDown(0.6);
+    const lines = refund
+      ? [['Amount refunded', p.amount, true]]
+      : [
+          ['Booking total', p.total],
+          ['Advance received (this payment)', p.amount, true],
+          ['Balance, payable to the partner', p.balance],
+        ];
+    for (const [k, v, bold] of lines) {
+      const y = doc.y;
+      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').text(k, left, y, { width: 300 });
+      doc.text(rupees(v), 360, y, { width: right - 360, align: 'right' });
+      doc.moveDown(0.4);
+    }
+
+    doc.moveDown(2).fontSize(8).font('Helvetica').fillColor('#777');
+    doc.text(
+      refund
+        ? 'Refunds go back to the original payment method and usually reach your account in 5-7 working days.'
+        : 'The advance is collected by Art Crew. The balance is paid to the partner directly. Amounts in Indian rupees.',
+      left,
+      doc.y,
+      { width: right - left }
+    );
+    doc.end();
+  });
+
+module.exports = { render, renderReceipt, header, rupees };

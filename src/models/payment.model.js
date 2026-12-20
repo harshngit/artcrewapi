@@ -1,7 +1,7 @@
 const pool = require('../config/db');
 
 const COLUMNS =
-  'id, booking_id, kind, gateway, gateway_order_id, gateway_payment_id, gateway_refund_id, amount, status, method, failure_reason, created_at, updated_at';
+  'id, booking_id, kind, gateway, gateway_order_id, gateway_payment_id, gateway_refund_id, amount, status, method, failure_reason, reason, created_at, updated_at';
 
 const createAdvance = async (db, { bookingId, gateway, orderId, amount }) => {
   const { rows } = await db.query(
@@ -35,11 +35,11 @@ const update = async (db, id, fields) => {
   ]);
 };
 
-const createRefund = async (db, { bookingId, gateway, paymentId, amount, refundId, status, failureReason }) => {
+const createRefund = async (db, { bookingId, gateway, paymentId, amount, refundId, status, failureReason, reason }) => {
   const { rows } = await db.query(
-    `INSERT INTO payments (booking_id, kind, gateway, gateway_payment_id, gateway_refund_id, amount, status, failure_reason)
-     VALUES ($1, 'refund', $2, $3, $4, $5, $6, $7) RETURNING ${COLUMNS}`,
-    [bookingId, gateway, paymentId, refundId || null, amount, status, failureReason || null]
+    `INSERT INTO payments (booking_id, kind, gateway, gateway_payment_id, gateway_refund_id, amount, status, failure_reason, reason)
+     VALUES ($1, 'refund', $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLUMNS}`,
+    [bookingId, gateway, paymentId, refundId || null, amount, status, failureReason || null, reason ? String(reason).slice(0, 300) : null]
   );
   return rows[0];
 };
