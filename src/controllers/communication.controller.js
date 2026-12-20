@@ -79,6 +79,14 @@ const chatUpload = async (req, res) =>
 const adminMessages = async (req, res) =>
   successResponse(res, 200, 'Messages fetched', await ChatService.adminMessages(req.user.id, req.params.id, req.ip));
 
+// GET /enquiries/:id/thread — chat before booking
+const enquiryThread = async (req, res) =>
+  successResponse(res, 200, 'Chat fetched', await ChatService.threadForEnquiry(req.user, req.params.id));
+
+// GET /admin/enquiries/:id/messages
+const adminEnquiryMessages = async (req, res) =>
+  successResponse(res, 200, 'Messages fetched', await ChatService.adminMessages(req.user.id, req.params.id, req.ip, { entity: 'enquiry' }));
+
 // ── Calls ──
 
 // POST /bookings/:id/call
@@ -91,6 +99,8 @@ module.exports = {
   listThreads,
   getThread,
   bookingThread,
+  enquiryThread,
+  adminEnquiryMessages,
   listMessages,
   sendMessage,
   readThread,

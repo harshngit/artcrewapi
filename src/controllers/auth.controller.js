@@ -22,6 +22,7 @@ const config = async (req, res) =>
     signup_phone_otp_required: env.auth.signupPhoneOtpRequired,
     phone_otp_available: PhoneVerification.canSendCodes(),
     google_sign_in: env.google.clientIds.length > 0,
+    apple_sign_in: env.apple.clientIds.length > 0,
   });
 
 // POST /auth/otp/send — SMS code to verify a phone (sign-up, or adding a phone later when signed in).
@@ -40,6 +41,19 @@ const verifyOtp = async (req, res) => {
 const google = async (req, res) => {
   const result = await AuthService.loginWithGoogle({
     idToken: req.body.id_token,
+    role: req.body.role,
+    partnerType: req.body.partner_type,
+    device: deviceFromRequest(req),
+  });
+  return successResponse(res, result.is_new_user ? 201 : 200, result.is_new_user ? 'Account created' : 'Logged in', result);
+};
+
+// POST /auth/apple — log in, or sign up on first use.
+const apple = async (req, res) => {
+  const result = await AuthService.loginWithApple({
+    identityToken: req.body.identity_token,
+    nonce: req.body.nonce,
+    name: req.body.name,
     role: req.body.role,
     partnerType: req.body.partner_type,
     device: deviceFromRequest(req),
@@ -123,4 +137,4 @@ const resetPassword = async (req, res) => {
   return successResponse(res, 200, 'Password reset. Please sign in.');
 };
 
-module.exports = { config, sendOtp, verifyOtp, google, adminLogin, refresh, logout, register, login, forgotPassword, resetPassword };
+module.exports = { config, sendOtp, verifyOtp, google, apple, adminLogin, refresh, logout, register, login, forgotPassword, resetPassword };

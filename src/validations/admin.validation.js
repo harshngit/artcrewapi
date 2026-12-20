@@ -97,6 +97,7 @@ const adminReviews = [
   query('rating').optional().isInt({ min: 1, max: 5 }),
   uuidQ('partner_id'),
   query('hidden').optional().isIn(['true', 'false']),
+  query('reported').optional().isIn(['true', 'false']),
   query('q').optional().isString().isLength({ max: 120 }),
 ];
 const moderateReview = [

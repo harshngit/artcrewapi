@@ -113,6 +113,7 @@ const env = {
   },
 
   google: { clientIds: list(process.env.GOOGLE_CLIENT_IDS) },
+  apple: { clientIds: list(process.env.APPLE_CLIENT_IDS) },
 
   // Payment gateway for booking advances.
   //   razorpay → real Razorpay orders (needs RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET)

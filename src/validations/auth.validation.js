@@ -134,6 +134,14 @@ const google = [
   ...deviceFields,
 ];
 
+// POST /auth/apple. name: Apple shares it with the app only on the first sign-in.
+const apple = [
+  body('identity_token').isString().withMessage('identity_token is required').bail().notEmpty().withMessage('identity_token is required'),
+  body('nonce').optional({ values: 'null' }).isString().isLength({ max: 200 }),
+  body('name').optional({ values: 'null' }).isString().trim().isLength({ max: 120 }).withMessage('name: at most 120 characters'),
+  ...google.slice(1),
+];
+
 // POST /me/phone: set / change the phone after verifying it with the OTP endpoints.
 const setPhone = [
   phoneRule(),
@@ -169,6 +177,7 @@ module.exports = {
   sendOtp,
   verifyOtp,
   google,
+  apple,
   setPhone,
   refresh,
   logout,

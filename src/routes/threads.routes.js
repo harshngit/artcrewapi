@@ -13,8 +13,9 @@ router.use(authenticate, authorize('customer', 'vendor_owner'));
  *     tags: [Chat]
  *     summary: My chats
  *     description: |
- *       One chat per paid booking, latest activity first. `meta.unread_total` is the badge count for the chat tab.
- *       To open the chat of a booking use **GET /bookings/{id}/thread**.
+ *       One chat per paid booking (`kind: booking`) and per enquiry chatted on before booking (`kind: enquiry`),
+ *       latest activity first. `meta.unread_total` is the badge count for the chat tab. To open a chat use
+ *       **GET /bookings/{id}/thread** or **GET /enquiries/{id}/thread**.
  *
  *       **Live updates:** connect a WebSocket to `wss://<host>/api/v1/ws?token=<access_token>`. Events (JSON):
  *       `{ type: 'message', thread_id, message }`, `{ type: 'read', thread_id, user_id, read_at }`,

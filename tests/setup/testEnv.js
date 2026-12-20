@@ -48,6 +48,7 @@ const applyTestEnv = () => {
     'MSG91_AUTH_KEY',
     'SMTP_HOST',
     'GOOGLE_CLIENT_IDS',
+    'APPLE_CLIENT_IDS',
     'CORS_ORIGINS',
     'ADMIN_PASSWORD',
     'RAZORPAY_KEY_ID',

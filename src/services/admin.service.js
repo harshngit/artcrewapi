@@ -131,6 +131,7 @@ const moderateReview = async (actor, id, { hidden, reason }, ip) => {
     const r = await AdminModel.findReview(id, db);
     if (!r) throw new AppError(404, 'Review not found', { code: 'NOT_FOUND' });
     await AdminModel.setReviewHidden(db, id, { hidden, reason, actorId: actor.id });
+    if (hidden) await ReviewModel.resolveReports(db, id, 'hidden', actor.id); // reports are answered by hiding
     await ReviewModel.recomputePartner(db, r.partner_id);
     await audit(
       {

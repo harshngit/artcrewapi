@@ -17,6 +17,7 @@ const { otpLimiter, loginLimiter, registerLimiter, passwordLimiter } = require('
  *         (the phone is saved unverified). `true` → OTP send / verify before **POST /auth/register**.
  *       - `phone_otp_available` → whether **POST /auth/otp/send** can deliver codes at all (SMS provider configured).
  *       - `google_sign_in` → show "Continue with Google".
+ *       - `apple_sign_in` → show "Sign in with Apple" (iOS; required by the App Store when Google sign-in is offered).
  *       - Login is always email or phone + password (**POST /auth/login**).
  *     security: []
  *     x-roles: [public]
@@ -37,7 +38,8 @@ const { otpLimiter, loginLimiter, registerLimiter, passwordLimiter } = require('
  *                         signup_phone_otp_required: { type: boolean, example: false }
  *                         phone_otp_available: { type: boolean, example: false }
  *                         google_sign_in: { type: boolean, example: false }
- *             example: { success: true, message: 'Auth options', data: { password_login: true, signup_phone_otp_required: false, phone_otp_available: false, google_sign_in: false } }
+ *                         apple_sign_in: { type: boolean, example: false }
+ *             example: { success: true, message: 'Auth options', data: { password_login: true, signup_phone_otp_required: false, phone_otp_available: false, google_sign_in: false, apple_sign_in: false } }
  *       500: { $ref: '#/components/responses/ServerError' }
  */
 router.get('/config', ctrl.config);
@@ -633,5 +635,93 @@ router.post('/admin/login', loginLimiter, v.adminLogin, validate, ctrl.adminLogi
  *       500: { $ref: '#/components/responses/ServerError' }
  */
 router.post('/google', loginLimiter, v.google, validate, ctrl.google);
+
+/**
+ * @swagger
+ * /auth/apple:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Sign in with Apple (log in, or sign up on first use)
+ *     description: |
+ *       Send the **identity token** (`identityToken`) from Sign in with Apple. The server checks Apple's signature and
+ *       that the token was issued for `APPLE_CLIENT_IDS` (the iOS Bundle ID / Services ID).
+ *
+ *       - Apple gives the user's **name only on the very first sign-in**, and only to the app: send it as `name` then.
+ *       - If you passed a nonce to Apple (its SHA-256), send the **raw** `nonce` too; it is checked.
+ *       - Existing Apple account → **200**. Same email already registered → Apple is linked to it.
+ *       - New account → **201**, `is_new_user: true`. `role` / `partner_type` choose the account type (default customer).
+ *         Needs an email: request the email scope ("Hide My Email" relay addresses are fine); without one
+ *         → 400 APPLE_EMAIL_REQUIRED.
+ *       - Apple does not give a phone number: verify one before the first booking (POST /auth/otp/* + POST /me/phone).
+ *       - Staff accounts cannot use Apple (403).
+ *     security: []
+ *     x-roles: [public]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [identity_token]
+ *             properties:
+ *               identity_token: { type: string, example: 'eyJraWQiOiJXNldjT0tCIiwiYWxnIjoiUlMyNTYifQ...' }
+ *               nonce: { type: string, description: 'The raw nonce, if you gave Apple its SHA-256' }
+ *               name: { type: string, description: 'First sign-in only: the name Apple returned to the app' }
+ *               role: { type: string, enum: [customer, partner], default: customer, description: 'New accounts only' }
+ *               partner_type: { type: string, enum: [studio, freelancer, creator], description: 'Required when role = partner' }
+ *               platform: { type: string, enum: [android, ios, web] }
+ *               device_name: { type: string }
+ *               fcm_token: { type: string }
+ *           examples:
+ *             first: { summary: First sign-in (client), value: { identity_token: 'eyJraWQi...', nonce: 'r4nd0m-n0nce', name: 'Harpreet Kaur', platform: ios } }
+ *             again: { summary: Later sign-ins, value: { identity_token: 'eyJraWQi...', platform: ios } }
+ *     responses:
+ *       200:
+ *         description: Signed in
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/GoogleAuthResult' }
+ *       201:
+ *         description: Account created and signed in (same body, is_new_user true)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/GoogleAuthResult' }
+ *       400:
+ *         description: APPLE_EMAIL_REQUIRED
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       401:
+ *         description: INVALID_APPLE_TOKEN
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example: { success: false, message: 'Apple sign-in failed. Please try again.', code: INVALID_APPLE_TOKEN }
+ *       403:
+ *         description: ACCOUNT_BLOCKED, or a staff account
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       501:
+ *         description: APPLE_NOT_CONFIGURED (server has no APPLE_CLIENT_IDS)
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example: { success: false, message: 'Apple sign-in is not configured on the server', code: APPLE_NOT_CONFIGURED }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.post('/apple', loginLimiter, v.apple, validate, ctrl.apple);
 
 module.exports = router;

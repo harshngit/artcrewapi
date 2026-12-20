@@ -760,12 +760,26 @@ const schemas = {
     type: 'object',
     properties: {
       id: { type: 'string', format: 'uuid' },
+      kind: { type: 'string', enum: ['booking', 'enquiry'], description: 'enquiry = chat before booking' },
       booking: {
         type: 'object',
+        nullable: true,
         properties: {
           id: { type: 'string' },
           code: { type: 'string', example: 'AC1042' },
           status: { type: 'string' },
+          dates: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      enquiry: {
+        type: 'object',
+        nullable: true,
+        description: 'Set for chat before booking',
+        properties: {
+          id: { type: 'string' },
+          code: { type: 'string', example: 'E1007' },
+          status: { type: 'string', description: 'open, quoted, booked, declined, cancelled, closed or expired' },
+          shoot_type: { type: 'string' },
           dates: { type: 'array', items: { type: 'string' } },
         },
       },
@@ -1054,6 +1068,75 @@ const schemas = {
       },
       bookings: { type: 'array', items: { $ref: '#/components/schemas/PartnerTransaction' } },
       payouts: { type: 'array', items: { type: 'object' } },
+    },
+  },
+  // ── Shortlists ──
+  Shortlist: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      name: { type: 'string', example: 'Wedding photographers' },
+      event_date: { type: 'string', format: 'date', nullable: true },
+      category: { type: 'string', nullable: true, example: 'wedding' },
+      share: {
+        type: 'object',
+        nullable: true,
+        description: 'Null when not shared',
+        properties: {
+          code: { type: 'string' },
+          url: { type: 'string' },
+          web_path: { type: 'string', example: '/s/k7Hq2mPx9a' },
+          shared_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      partner_count: { type: 'integer' },
+      preview_avatars: { type: 'array', items: { type: 'string' }, description: 'List view: up to 3' },
+      created_at: { type: 'string', format: 'date-time' },
+      updated_at: { type: 'string', format: 'date-time' },
+    },
+  },
+  ShortlistEntry: {
+    type: 'object',
+    properties: {
+      partner: { $ref: '#/components/schemas/PartnerCard' },
+      note: { type: 'string', nullable: true },
+      added_at: { type: 'string', format: 'date-time' },
+      votes: {
+        type: 'object',
+        properties: {
+          up: { type: 'integer' },
+          down: { type: 'integer' },
+          list: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string', example: 'Mummy' },
+                vote: { type: 'string', enum: ['up', 'down'] },
+                comment: { type: 'string', nullable: true },
+                at: { type: 'string', format: 'date-time' },
+              },
+            },
+          },
+        },
+      },
+      my_vote: { type: 'string', enum: ['up', 'down'], nullable: true, description: 'Family view, when voter_key is sent' },
+    },
+  },
+  ShortlistDetail: {
+    allOf: [
+      { $ref: '#/components/schemas/Shortlist' },
+      { type: 'object', properties: { partners: { type: 'array', items: { $ref: '#/components/schemas/ShortlistEntry' } } } },
+    ],
+  },
+  SharedShortlist: {
+    type: 'object',
+    properties: {
+      name: { type: 'string' },
+      event_date: { type: 'string', format: 'date', nullable: true },
+      category: { type: 'string', nullable: true },
+      owner_name: { type: 'string', description: 'First name only', example: 'Simran' },
+      partners: { type: 'array', items: { $ref: '#/components/schemas/ShortlistEntry' } },
     },
   },
   // ── Galleries & albums ──
@@ -1614,6 +1697,29 @@ const schemas = {
       booking: { type: 'object', properties: { id: { type: 'string' }, code: { type: 'string' } } },
       partner: { type: 'object', properties: { id: { type: 'string' }, display_name: { type: 'string' } } },
       client: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
+      reply: {
+        type: 'object',
+        nullable: true,
+        description: "The partner's public reply",
+        properties: {
+          text: { type: 'string' },
+          at: { type: 'string', format: 'date-time' },
+          edited_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      open_reports: { type: 'integer' },
+      reports: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            reason: { type: 'string', enum: ['fake', 'abusive', 'spam', 'personal_info', 'other'] },
+            note: { type: 'string', nullable: true },
+            reporter_role: { type: 'string' },
+            created_at: { type: 'string', format: 'date-time' },
+          },
+        },
+      },
     },
   },
   SearchTerm: {
@@ -1799,6 +1905,35 @@ const schemas = {
       rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
       text: { type: 'string', nullable: true, example: 'Lovely candid shots, delivered on time.' },
       when: dateTime,
+      reply: {
+        type: 'object',
+        nullable: true,
+        description: "The partner's public reply",
+        properties: {
+          text: { type: 'string' },
+          at: { type: 'string', format: 'date-time' },
+          edited_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+    },
+  },
+  ReviewReplyResult: {
+    type: 'object',
+    properties: {
+      review_id: uuid(),
+      rating: { type: 'integer' },
+      text: { type: 'string', nullable: true },
+      reply: {
+        type: 'object',
+        nullable: true,
+        description: "The partner's public reply",
+        properties: {
+          text: { type: 'string' },
+          at: { type: 'string', format: 'date-time' },
+          edited_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      can_edit_reply: { type: 'boolean', description: 'Edits are allowed for 7 days after replying' },
     },
   },
   Earnings: {

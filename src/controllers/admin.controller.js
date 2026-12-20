@@ -158,6 +158,7 @@ const reviews = async (req, res) => {
       rating: req.query.rating && Number(req.query.rating),
       partnerId: req.query.partner_id,
       hidden: bool(req.query.hidden),
+      reported: req.query.reported === 'true',
       q: q(req.query.q),
     },
     pg

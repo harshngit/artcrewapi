@@ -5,6 +5,7 @@ const ctrl = require('../controllers/enquiry.controller');
 const v = require('../validations/enquiry.validation');
 const validate = require('../middleware/validate.middleware');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
+const commCtrl = require('../controllers/communication.controller');
 
 const client = [authenticate, authorize('customer')];
 
@@ -107,6 +108,40 @@ enquiries.post('/', client, v.send, validate, ctrl.send);
  *       500: { $ref: '#/components/responses/ServerError' }
  */
 enquiries.get('/:id', client, v.byId, validate, ctrl.getMine);
+
+/**
+ * @swagger
+ * /enquiries/{id}/thread:
+ *   get:
+ *     tags: [Chat]
+ *     summary: Chat before booking (on an enquiry)
+ *     description: |
+ *       Opens (creating if needed) the chat between the client and the partner about this enquiry, for both sides.
+ *       Then use the usual /threads/{id}/… endpoints (messages, photos, read) and the WebSocket; it also shows in
+ *       GET /threads with `kind: enquiry`. Phone numbers, emails and UPI IDs are hidden in messages.
+ *       `can_send` is false once the enquiry is booked (continue in the booking chat), declined, cancelled, closed
+ *       or expired; sending then returns 409 CHAT_CLOSED.
+ *     x-roles: [customer, vendor_owner]
+ *     parameters:
+ *       - $ref: '#/components/parameters/IdParam'
+ *     responses:
+ *       200:
+ *         description: Chat
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/ChatThread' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+enquiries.get('/:id/thread', [authenticate, authorize('customer', 'vendor_owner')], v.byId, validate, commCtrl.enquiryThread);
 
 /**
  * @swagger

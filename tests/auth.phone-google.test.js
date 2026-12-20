@@ -138,6 +138,7 @@ describe('without an SMS provider (production today)', () => {
       signup_phone_otp_required: false,
       phone_otp_available: false,
       google_sign_in: false,
+      apple_sign_in: false,
     });
   });
 

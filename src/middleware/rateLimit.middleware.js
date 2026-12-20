@@ -14,5 +14,7 @@ const loginLimiter = limiter(15 * 60 * 1000, 10);
 const registerLimiter = limiter(60 * 60 * 1000, 10);
 const passwordLimiter = limiter(15 * 60 * 1000, 10);
 const apiLimiter = limiter(60 * 1000, 300);
+// Public, no-account writes (family votes on a shared shortlist).
+const publicWriteLimiter = limiter(15 * 60 * 1000, 60);
 
-module.exports = { otpLimiter, loginLimiter, registerLimiter, passwordLimiter, apiLimiter };
+module.exports = { otpLimiter, loginLimiter, registerLimiter, passwordLimiter, apiLimiter, publicWriteLimiter };

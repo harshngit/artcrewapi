@@ -177,25 +177,38 @@ const auditLogs = async ({ action, entity, entityId, actorId, from, to }, { limi
 
 // ─────────────────────────── Reviews ───────────────────────────
 
-const reviews = async ({ id, rating, partnerId, hidden, q }, { limit, offset }) => {
+// `reported`: only reviews with open reports, most reported first.
+const reviews = async ({ id, rating, partnerId, hidden, reported, q }, { limit, offset }) => {
   const w = whereBuilder();
   if (id) w.add('r.id = ?', id);
   if (rating) w.add('r.rating = ?', rating);
   if (partnerId) w.add('r.partner_id = ?', partnerId);
   if (hidden !== undefined) w.add('r.hidden = ?', hidden);
+  if (reported) w.where.push("EXISTS (SELECT 1 FROM review_reports rr WHERE rr.review_id = r.id AND rr.status = 'open')");
   if (q) w.add("(r.text ILIKE '%' || ? || '%' OR p.display_name ILIKE '%' || ? || '%' OR c.name ILIKE '%' || ? || '%')", q);
   const { rows } = await pool.query(
     `SELECT r.id, r.rating, r.text, r.hidden, r.hidden_reason, r.hidden_at, r.created_at,
+            CASE WHEN r.reply IS NULL THEN NULL
+                 ELSE json_build_object('text', r.reply, 'at', r.reply_at, 'edited_at', r.reply_edited_at) END AS reply,
             json_build_object('id', b.id, 'code', b.code) AS booking,
             json_build_object('id', p.id, 'display_name', p.display_name) AS partner,
             json_build_object('id', c.id, 'name', c.name) AS client,
+            COALESCE(rep.open_reports, 0) AS open_reports, COALESCE(rep.reports, '[]') AS reports,
             COUNT(*) OVER()::int AS total_count
      FROM reviews r
      JOIN bookings b ON b.id = r.booking_id
      JOIN partners p ON p.id = r.partner_id
      JOIN users c ON c.id = r.client_id
+     LEFT JOIN LATERAL (
+       SELECT COUNT(*)::int AS open_reports,
+              json_agg(json_build_object('reason', rr.reason, 'note', rr.note, 'reporter_role', ru.role, 'created_at', rr.created_at)
+                       ORDER BY rr.created_at) AS reports
+       FROM review_reports rr JOIN users ru ON ru.id = rr.reporter_id
+       WHERE rr.review_id = r.id AND rr.status = 'open'
+     ) rep ON TRUE
      ${w.sql()}
-     ORDER BY r.created_at DESC LIMIT $${w.params.length + 1} OFFSET $${w.params.length + 2}`,
+     ORDER BY ${reported ? 'rep.open_reports DESC,' : ''} r.created_at DESC
+     LIMIT $${w.params.length + 1} OFFSET $${w.params.length + 2}`,
     [...w.params, limit, offset]
   );
   const { rows: list, total } = page(rows);

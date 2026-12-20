@@ -6,12 +6,14 @@ const AppError = require('../utils/AppError');
 const audit = require('../utils/audit');
 const ChatModel = require('../models/chat.model');
 const BookingModel = require('../models/booking.model');
+const EnquiryModel = require('../models/enquiry.model');
 const StorageService = require('./storage.service');
 const Push = require('./push.service');
 const Hub = require('../realtime/hub');
 
 const OPEN_STATUSES = ['pending', 'confirmed', 'completed']; // can send
 const PAID_STATUSES = [...OPEN_STATUSES, 'cancelled']; // has (or can have) a thread
+const ENQUIRY_OPEN_STATUSES = ['open', 'quoted']; // chat before booking: until booked / declined / cancelled / closed / expired
 const IMAGE_URL_TTL = 60 * 60;
 const HIDDEN = '•••';
 
@@ -57,18 +59,27 @@ const serializeMessage = async (m, viewerId) => ({
 
 const contentTypeOf = (key) => Object.keys(StorageService.TYPES).find((t) => StorageService.TYPES[t] === key.split('.').pop());
 
+// A thread is about a booking (after payment) or an enquiry (chat before booking).
+const isOpen = (t) => (t.booking_id ? OPEN_STATUSES.includes(t.booking_status) : ENQUIRY_OPEN_STATUSES.includes(t.enquiry_status));
+// Photos live under chats/{booking or enquiry id}/…
+const scopeId = (t) => t.booking_id || t.enquiry_id;
+
 const serializeThread = (t, viewerId) => {
   const role = roleOf(t, viewerId);
   return {
     id: t.id,
-    booking: { id: t.booking_id, code: t.booking_code, status: t.booking_status, dates: t.date_list },
+    kind: t.booking_id ? 'booking' : 'enquiry',
+    booking: t.booking_id ? { id: t.booking_id, code: t.booking_code, status: t.booking_status, dates: t.date_list } : null,
+    enquiry: t.enquiry_id
+      ? { id: t.enquiry_id, code: t.enquiry_code, status: t.enquiry_status, shoot_type: t.enquiry_shoot_type, dates: t.date_list }
+      : null,
     other:
       role === 'client'
         ? { id: t.partner_user_id, partner_id: t.partner_id, name: t.partner_name, avatar: t.partner_avatar, role: 'partner' }
         : { id: t.client_id, name: t.client_name, avatar: t.client_avatar, role: 'client' },
     last_message: t.last_message_at ? { preview: t.last_message_preview, at: t.last_message_at } : null,
     unread_count: t.unread_count ?? 0,
-    can_send: OPEN_STATUSES.includes(t.booking_status),
+    can_send: isOpen(t),
     image_url_ttl: IMAGE_URL_TTL,
   };
 };
@@ -84,9 +95,13 @@ const loadThread = async (threadId, user) => {
 };
 
 const assertOpen = (t) => {
-  if (!OPEN_STATUSES.includes(t.booking_status)) {
-    throw new AppError(409, 'This chat is closed because the booking was cancelled', { code: 'CHAT_CLOSED' });
-  }
+  if (isOpen(t)) return;
+  const message = t.booking_id
+    ? 'This chat is closed because the booking was cancelled'
+    : t.enquiry_status === 'booked'
+      ? 'This enquiry was booked. Continue in the booking chat.'
+      : 'This chat is closed because the enquiry is no longer open';
+  throw new AppError(409, message, { code: 'CHAT_CLOSED' });
 };
 
 // ─────────────────────────── API ───────────────────────────
@@ -115,6 +130,17 @@ const threadForBooking = async (user, bookingId) => {
   return serializeThread(await ChatModel.findByBooking(b.id), user.id);
 };
 
+// GET /enquiries/:id/thread — chat before booking (created on first open), for the client and the partner.
+// Read-only once the enquiry is booked, declined, cancelled, closed or expired (can_send false).
+const threadForEnquiry = async (user, enquiryId) => {
+  const e = await EnquiryModel.findById(enquiryId);
+  if (!e || (e.client_id !== user.id && e.partner_user_id !== user.id)) {
+    throw new AppError(404, 'Enquiry not found', { code: 'NOT_FOUND' });
+  }
+  await ChatModel.ensureForEnquiry(e.id);
+  return serializeThread(await ChatModel.findByEnquiry(e.id), user.id);
+};
+
 const messages = async (user, threadId, { before, limit }) => {
   await loadThread(threadId, user);
   const rows = await ChatModel.messages(threadId, { before, limit });
@@ -124,7 +150,7 @@ const messages = async (user, threadId, { before, limit }) => {
 const createUpload = async (user, threadId, { contentType, sizeBytes }) => {
   const { t } = await loadThread(threadId, user);
   assertOpen(t);
-  return StorageService.createChatUpload({ bookingId: t.booking_id, contentType, sizeBytes });
+  return StorageService.createChatUpload({ bookingId: scopeId(t), contentType, sizeBytes });
 };
 
 const send = async (user, threadId, { text, imageKey }) => {
@@ -133,7 +159,7 @@ const send = async (user, threadId, { text, imageKey }) => {
 
   let row;
   if (imageKey) {
-    if (!StorageService.isPrivateKey(imageKey) || !imageKey.startsWith(StorageService.chatPrefix(t.booking_id))) {
+    if (!StorageService.isPrivateKey(imageKey) || !imageKey.startsWith(StorageService.chatPrefix(scopeId(t)))) {
       throw new AppError(422, 'Use the key from POST /threads/{id}/uploads', {
         code: 'VALIDATION_ERROR',
         errors: [{ field: 'image_key', message: 'Not a photo uploaded to this chat' }],
@@ -165,7 +191,12 @@ const send = async (user, threadId, { text, imageKey }) => {
     await Push.sendToUsers([otherId], {
       title: senderName,
       body: row.kind === 'image' ? '📷 Photo' : row.body.slice(0, 150),
-      data: { type: 'chat_message', screen: 'chat', thread_id: t.id, booking_id: t.booking_id },
+      data: {
+        type: 'chat_message',
+        screen: 'chat',
+        thread_id: t.id,
+        ...(t.booking_id ? { booking_id: t.booking_id } : { enquiry_id: t.enquiry_id }),
+      },
     });
   }
   return serializeMessage(row, user.id);
@@ -179,16 +210,17 @@ const markRead = async (user, threadId) => {
   return { thread_id: t.id, read_at: readAt };
 };
 
-// Admin / support: a booking's whole chat (disputes). Audit-logged.
-const adminMessages = async (actorId, bookingId, ip) => {
-  const t = await ChatModel.findByBooking(bookingId);
+// Admin / support: a booking's (or an enquiry's) whole chat, for disputes. Audit-logged.
+const adminMessages = async (actorId, bookingId, ip, { entity = 'booking' } = {}) => {
+  const t = entity === 'enquiry' ? await ChatModel.findByEnquiry(bookingId) : await ChatModel.findByBooking(bookingId);
   if (!t) return { thread: null, messages: [] };
   const rows = await ChatModel.messages(t.id, { limit: 500 });
-  await audit({ actorId, action: 'admin.chat_viewed', entity: 'booking', entityId: bookingId, meta: { thread_id: t.id }, ip });
+  await audit({ actorId, action: 'admin.chat_viewed', entity, entityId: bookingId, meta: { thread_id: t.id }, ip });
   return {
     thread: {
       id: t.id,
       booking_id: t.booking_id,
+      enquiry_id: t.enquiry_id,
       client: { id: t.client_id, name: t.client_name },
       partner: { id: t.partner_user_id, name: t.partner_name },
     },
@@ -196,4 +228,4 @@ const adminMessages = async (actorId, bookingId, ip) => {
   };
 };
 
-module.exports = { mask, list, getThread, threadForBooking, messages, createUpload, send, markRead, adminMessages };
+module.exports = { mask, list, getThread, threadForBooking, threadForEnquiry, messages, createUpload, send, markRead, adminMessages };

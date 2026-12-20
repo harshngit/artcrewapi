@@ -11,18 +11,33 @@ const ensureForBooking = async (bookingId, db = pool) => {
   return rows[0].id;
 };
 
-// Thread + its booking's parties. `viewer_role` is client / partner for that user, null otherwise.
+// One thread per enquiry (chat before booking); safe to call again.
+const ensureForEnquiry = async (enquiryId, db = pool) => {
+  const { rows } = await db.query(
+    `INSERT INTO chat_threads (enquiry_id) VALUES ($1)
+     ON CONFLICT (enquiry_id) DO UPDATE SET enquiry_id = EXCLUDED.enquiry_id
+     RETURNING id`,
+    [enquiryId]
+  );
+  return rows[0].id;
+};
+
+// Thread + its parties. A thread belongs to a booking or to an enquiry: client / partner come from whichever it is.
 const THREAD_SELECT = `
-  SELECT t.*, b.id AS booking_id, b.code AS booking_code, b.status AS booking_status,
-         to_json(ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(b.dates) AS d)) AS date_list,
-         b.client_id, p.user_id AS partner_user_id, p.id AS partner_id,
+  SELECT t.*, b.code AS booking_code, b.status AS booking_status,
+         e.code AS enquiry_code, e.shoot_type AS enquiry_shoot_type,
+         CASE WHEN e.status IN ('open', 'quoted') AND e.dates[1] < (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+              THEN 'expired' ELSE e.status END AS enquiry_status,
+         to_json(ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(COALESCE(b.dates, e.dates)) AS d)) AS date_list,
+         COALESCE(b.client_id, e.client_id) AS client_id, p.user_id AS partner_user_id, p.id AS partner_id,
          p.display_name AS partner_name,
          (SELECT url FROM media m WHERE m.partner_id = p.id AND m.kind = 'avatar' LIMIT 1) AS partner_avatar,
          u.name AS client_name, u.profile_image AS client_avatar
   FROM chat_threads t
-  JOIN bookings b ON b.id = t.booking_id
-  JOIN partners p ON p.id = b.partner_id
-  JOIN users u ON u.id = b.client_id`;
+  LEFT JOIN bookings b ON b.id = t.booking_id
+  LEFT JOIN enquiries e ON e.id = t.enquiry_id
+  JOIN partners p ON p.id = COALESCE(b.partner_id, e.partner_id)
+  JOIN users u ON u.id = COALESCE(b.client_id, e.client_id)`;
 
 const findById = async (id) => {
   const { rows } = await pool.query(`${THREAD_SELECT} WHERE t.id = $1`, [id]);
@@ -34,7 +49,12 @@ const findByBooking = async (bookingId) => {
   return rows[0] || null;
 };
 
-// The user's threads, latest activity first, with their unread count.
+const findByEnquiry = async (enquiryId) => {
+  const { rows } = await pool.query(`${THREAD_SELECT} WHERE t.enquiry_id = $1`, [enquiryId]);
+  return rows[0] || null;
+};
+
+// The user's threads (bookings and enquiries), latest activity first, with their unread count.
 const listForUser = async (userId, { limit, offset }) => {
   const { rows } = await pool.query(
     `SELECT x.*, COUNT(*) OVER()::int AS total_count,
@@ -42,7 +62,8 @@ const listForUser = async (userId, { limit, offset }) => {
              WHERE m.thread_id = x.id AND m.sender_id <> $1
                AND m.created_at > COALESCE(CASE WHEN x.client_id = $1 THEN x.client_last_read_at ELSE x.partner_last_read_at END,
                                            '-infinity'::timestamptz)) AS unread_count
-     FROM (${THREAD_SELECT} WHERE b.client_id = $1 OR p.user_id = $1) x
+     FROM (${THREAD_SELECT}) x
+     WHERE x.client_id = $1 OR x.partner_user_id = $1
      ORDER BY COALESCE(x.last_message_at, x.created_at) DESC
      LIMIT $2 OFFSET $3`,
     [userId, limit, offset]
@@ -57,10 +78,12 @@ const unreadTotal = async (userId) => {
     `SELECT COUNT(*)::int AS n
      FROM chat_messages m
      JOIN chat_threads t ON t.id = m.thread_id
-     JOIN bookings b ON b.id = t.booking_id
-     JOIN partners p ON p.id = b.partner_id
-     WHERE (b.client_id = $1 OR p.user_id = $1) AND m.sender_id <> $1
-       AND m.created_at > COALESCE(CASE WHEN b.client_id = $1 THEN t.client_last_read_at ELSE t.partner_last_read_at END,
+     LEFT JOIN bookings b ON b.id = t.booking_id
+     LEFT JOIN enquiries e ON e.id = t.enquiry_id
+     JOIN partners p ON p.id = COALESCE(b.partner_id, e.partner_id)
+     WHERE (COALESCE(b.client_id, e.client_id) = $1 OR p.user_id = $1) AND m.sender_id <> $1
+       AND m.created_at > COALESCE(CASE WHEN COALESCE(b.client_id, e.client_id) = $1 THEN t.client_last_read_at
+                                        ELSE t.partner_last_read_at END,
                                    '-infinity'::timestamptz)`,
     [userId]
   );
@@ -99,4 +122,15 @@ const markRead = async (threadId, role) => {
   return rows[0].read_at;
 };
 
-module.exports = { ensureForBooking, findById, findByBooking, listForUser, unreadTotal, messages, addMessage, markRead };
+module.exports = {
+  ensureForBooking,
+  ensureForEnquiry,
+  findById,
+  findByBooking,
+  findByEnquiry,
+  listForUser,
+  unreadTotal,
+  messages,
+  addMessage,
+  markRead,
+};
