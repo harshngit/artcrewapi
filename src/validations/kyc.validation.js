@@ -56,7 +56,17 @@ const submit = [
     .trim()
     .isLength({ min: 2, max: 120 })
     .withMessage('legal_name must be your name as on the PAN (2–120 characters)'),
-  body('aadhaar_number').customSanitizer(digitsOnly).custom(isAadhaar).withMessage('aadhaar_number is not a valid 12-digit Aadhaar number'),
+  // Accepted as text or as a JSON number (apps often parse the numeric field into an int).
+  body('aadhaar_number')
+    .customSanitizer((v) => digitsOnly(typeof v === 'number' ? String(v) : v))
+    .matches(/^\d{12}$/)
+    .withMessage('aadhaar_number must be 12 digits')
+    .bail()
+    .matches(/^[2-9]/)
+    .withMessage('aadhaar_number cannot start with 0 or 1 (no Aadhaar number does)')
+    .bail()
+    .custom(isAadhaar)
+    .withMessage('aadhaar_number is not a valid Aadhaar number (check digit does not match, please check for a typo)'),
   body('pan')
     .customSanitizer(upper)
     .matches(/^[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z]$/)

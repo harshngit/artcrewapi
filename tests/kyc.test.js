@@ -258,3 +258,33 @@ describe('Admin KYC review', () => {
     ).toBe(201);
   });
 });
+
+describe('Aadhaar number rules', () => {
+  const { validationResult } = require('express-validator');
+  const { submit } = require('../src/validations/kyc.validation');
+  const check = async (value) => {
+    const req = { body: { aadhaar_number: value } };
+    for (const rule of submit) await rule.run(req);
+    return validationResult(req)
+      .array()
+      .find((e) => e.path === 'aadhaar_number')?.msg;
+  };
+  // Valid check digits for a few different numbers (not only the guide's example).
+  const valid = (base) => [...Array(10).keys()].map((d) => `${base}${d}`).find(isAadhaar);
+
+  test('any valid number is accepted, as text (with spaces or dashes) or as a JSON number', async () => {
+    for (const base of ['23456789012', '98765432101', '50000000000', '71234098765']) {
+      const n = valid(base);
+      expect(await check(n)).toBeUndefined();
+      expect(await check(`${n.slice(0, 4)}-${n.slice(4, 8)}-${n.slice(8)}`)).toBeUndefined();
+      expect(await check(Number(n))).toBeUndefined();
+    }
+  });
+
+  test('each kind of bad number gets its own message', async () => {
+    expect(await check('123456789011')).toMatch(/cannot start with 0 or 1/); // valid check digit, but starts with 1
+    expect(await check('12345')).toMatch(/must be 12 digits/);
+    const n = valid('23456789012');
+    expect(await check(n.slice(0, 11) + ((Number(n[11]) + 1) % 10))).toMatch(/check digit/);
+  });
+});
