@@ -178,8 +178,8 @@ router.post('/otp/verify', otpLimiter, v.verifyOtp, validate, ctrl.verifyOtp);
  *
  *       - `role: customer` → a client account. `role: partner` → a partner owner account plus a
  *         partner profile in `draft` status; `partner_type` is then required.
- *       - Phone accepts `9876543210`, `09876543210` or `+919876543210`; returned as E.164.
- *       - Password: 8–64 characters with at least one letter and one number.
+ *       - Phone: any 10 digits (saved as +91…), or with a country code (`+1…`); returned as E.164.
+ *       - Password: any 8–64 characters.
  *       - Email verification comes later (`is_email_verified` starts `false`).
  *     security: []
  *     x-roles: [public]

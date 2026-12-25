@@ -61,11 +61,7 @@ const passwordRule = (field) =>
     .withMessage('Password is required')
     .bail()
     .isLength({ min: 8, max: 64 })
-    .withMessage('Password must be 8–64 characters')
-    .matches(/[A-Za-z]/)
-    .withMessage('Password must contain a letter')
-    .matches(/\d/)
-    .withMessage('Password must contain a number');
+    .withMessage('Password must be 8–64 characters'); // any characters
 
 const confirmRule = (field, of) =>
   body(field)

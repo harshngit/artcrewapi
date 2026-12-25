@@ -5,33 +5,8 @@ const { DOC_TYPES, DOC_CONTENT_TYPES } = require('../services/storage.service');
 const KYC_STATUSES = ['pending', 'approved', 'rejected'];
 const PAYOUT_METHODS = ['bank', 'upi'];
 
-// Verhoeff checksum: the last digit of every real Aadhaar number. Catches typos and made-up numbers.
-const D = [
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-  [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
-  [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
-  [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
-  [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
-  [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
-  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
-  [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
-  [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
-  [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
-];
-const P = [
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-  [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
-  [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
-  [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
-  [9, 4, 5, 3, 1, 2, 7, 6, 8, 0],
-  [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
-  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
-  [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
-];
-const verhoeffValid = (digits) => [...digits].reverse().reduce((c, ch, i) => D[c][P[i % 8][Number(ch)]], 0) === 0;
-
-// 12 digits, never starting with 0 or 1, valid checksum. Spaces / dashes are removed first.
-const isAadhaar = (v) => /^[2-9]\d{11}$/.test(v) && verhoeffValid(v);
+// Any 12 digits (no checksum or first-digit check). Spaces / dashes are removed first.
+const isAadhaar = (v) => /^\d{12}$/.test(String(v));
 
 const upper = (v) => (typeof v === 'string' ? v.replace(/[\s-]/g, '').toUpperCase() : v);
 const digitsOnly = (v) => (typeof v === 'string' ? v.replace(/[\s-]/g, '') : v);
@@ -59,14 +34,8 @@ const submit = [
   // Accepted as text or as a JSON number (apps often parse the numeric field into an int).
   body('aadhaar_number')
     .customSanitizer((v) => digitsOnly(typeof v === 'number' ? String(v) : v))
-    .matches(/^\d{12}$/)
-    .withMessage('aadhaar_number must be 12 digits')
-    .bail()
-    .matches(/^[2-9]/)
-    .withMessage('aadhaar_number cannot start with 0 or 1 (no Aadhaar number does)')
-    .bail()
     .custom(isAadhaar)
-    .withMessage('aadhaar_number is not a valid Aadhaar number (check digit does not match, please check for a typo)'),
+    .withMessage('aadhaar_number must be 12 digits'),
   body('pan')
     .customSanitizer(upper)
     .matches(/^[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z]$/)

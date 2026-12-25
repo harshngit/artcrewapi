@@ -105,7 +105,7 @@ router.post('/uploads', v.createUpload, validate, ctrl.createUpload);
  *             required: [legal_name, aadhaar_number, pan, payout_method, documents]
  *             properties:
  *               legal_name: { type: string, description: 'Name as on the PAN' }
- *               aadhaar_number: { type: string, description: '12 digits (spaces allowed). Checksum-validated; only the last 4 are kept.' }
+ *               aadhaar_number: { type: string, description: 'Any 12 digits, as text (spaces / dashes allowed) or a number. Only the last 4 are kept.' }
  *               pan: { type: string, example: ABCPE1234F }
  *               gstin: { type: string, nullable: true, example: 03ABCPE1234F1Z5 }
  *               payout_method: { type: string, enum: [bank, upi] }

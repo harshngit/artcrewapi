@@ -56,7 +56,7 @@ router.use(authenticate);
  *               name: { type: string }
  *               phone: { type: string }
  *               email: { type: string, format: email }
- *               password: { type: string, description: 'Required for staff; 8–72 chars, a letter and a number' }
+ *               password: { type: string, description: 'Required for staff; any 8–64 characters' }
  *               language: { type: string, enum: [en, hi, pa] }
  *               city_id: { type: string, format: uuid }
  *           example: { role: support, name: 'Support Agent', email: 'support1@artcrew.in', password: 'Support2026' }

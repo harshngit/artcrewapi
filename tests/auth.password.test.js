@@ -104,15 +104,43 @@ describe('POST /auth/register', () => {
   });
 
   test.each([
-    ['too short', 'abc123'],
-    ['no number', 'onlyletters'],
-    ['no letter', '1234567890'],
-    ['too long', `a1${'x'.repeat(63)}`],
-  ])('weak password (%s) → 422', async (_label, password) => {
+    ['too short', 'abc1234'],
+    ['too long', 'x'.repeat(65)],
+  ])('password %s → 422', async (_label, password) => {
     const res = await api.post('/auth/register').send(registerBody({ password, confirm_password: password }));
     expect(res.status).toBe(422);
     expect(res.body.code).toBe('VALIDATION_ERROR');
     expect(fieldsOf(res)).toContain('password');
+  });
+
+  test.each([
+    ['only letters', 'onlyletters'],
+    ['only digits', '12345678'],
+    ['symbols and spaces', '@@ !! ##'],
+    ['exactly 64', 'y'.repeat(64)],
+  ])('any 8–64 characters are a valid password (%s)', async (_label, password) => {
+    const res = await api.post('/auth/register').send(registerBody({ password, confirm_password: password }));
+    expect(res.status).toBe(201);
+  });
+
+  test.each([
+    ['starting with 1', '1234567890'],
+    ['starting with 0', '0123456789'],
+    ['starting with 5', '5555555555'],
+  ])('any 10-digit phone is accepted (%s) and saved with +91', async (_label, digits) => {
+    const phone = digits.slice(0, 4) + String(Date.now()).slice(-6); // unique, still 10 digits
+    const res = await api.post('/auth/register').send(registerBody({ phone }));
+    expect(res.status).toBe(201);
+    expect(res.body.data.user.phone).toBe(`+91${phone}`);
+  });
+
+  test.each([
+    ['9 digits', '123456789'],
+    ['letters', 'abcdefghij'],
+  ])('phone that is not 10 digits (%s) → 422', async (_label, phone) => {
+    const res = await api.post('/auth/register').send(registerBody({ phone }));
+    expect(res.status).toBe(422);
+    expect(fieldsOf(res)).toContain('phone');
   });
 
   test('confirm_password mismatch → 422', async () => {

@@ -2,14 +2,12 @@
 const fs = require('fs');
 const path = require('path');
 const env = require('../src/config/env');
-const { isAadhaar } = require('../src/validations/kyc.validation');
 const { todayIst } = require('../src/utils/dates');
 const { api, pool, createUser, loginSession } = require('./helpers');
 
 const PDF = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(60, 1)]);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 1)]);
-// A number with a valid Verhoeff check digit.
-const AADHAAR = [...Array(10).keys()].map((d) => `23456789012${d}`).find(isAadhaar);
+const AADHAAR = '234567890124';
 const PAN = 'ABCPS1234F';
 const ACCOUNT = '50100123456789';
 
@@ -161,9 +159,9 @@ describe('KYC submit', () => {
     expect(gst.body.errors.map((e) => e.field).sort()).toEqual(['documents.gst_certificate', 'documents.pan']);
   });
 
-  test('invalid Aadhaar checksum, PAN or IFSC → 422', async () => {
+  test('Aadhaar not 12 digits, bad PAN or IFSC → 422', async () => {
     const { headers } = await partnerSession();
-    const bad = `${AADHAAR.slice(0, 11)}${(Number(AADHAAR[11]) + 1) % 10}`;
+    const bad = AADHAAR.slice(0, 11); // 11 digits
     const res = await api
       .post('/partners/me/kyc')
       .set(headers)
@@ -269,22 +267,17 @@ describe('Aadhaar number rules', () => {
       .array()
       .find((e) => e.path === 'aadhaar_number')?.msg;
   };
-  // Valid check digits for a few different numbers (not only the guide's example).
-  const valid = (base) => [...Array(10).keys()].map((d) => `${base}${d}`).find(isAadhaar);
-
-  test('any valid number is accepted, as text (with spaces or dashes) or as a JSON number', async () => {
-    for (const base of ['23456789012', '98765432101', '50000000000', '71234098765']) {
-      const n = valid(base);
+  test('any 12 digits are accepted (no checksum, any first digit), as text or as a JSON number', async () => {
+    for (const n of ['123456789012', '012345678901', '111111111111', '999999999999', '234567890125']) {
       expect(await check(n)).toBeUndefined();
-      expect(await check(`${n.slice(0, 4)}-${n.slice(4, 8)}-${n.slice(8)}`)).toBeUndefined();
-      expect(await check(Number(n))).toBeUndefined();
+      expect(await check(`${n.slice(0, 4)} ${n.slice(4, 8)}-${n.slice(8)}`)).toBeUndefined();
     }
+    expect(await check(123456789012)).toBeUndefined();
   });
 
-  test('each kind of bad number gets its own message', async () => {
-    expect(await check('123456789011')).toMatch(/cannot start with 0 or 1/); // valid check digit, but starts with 1
-    expect(await check('12345')).toMatch(/must be 12 digits/);
-    const n = valid('23456789012');
-    expect(await check(n.slice(0, 11) + ((Number(n[11]) + 1) % 10))).toMatch(/check digit/);
+  test('anything that is not exactly 12 digits is refused', async () => {
+    for (const bad of ['12345', '12345678901', '1234567890123', '12345678901a', '', undefined]) {
+      expect(await check(bad)).toBe('aadhaar_number must be 12 digits');
+    }
   });
 });

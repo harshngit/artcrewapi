@@ -93,15 +93,7 @@ const adminCreateUser = [
     .customSanitizer(normalizePhone),
   body('email').optional({ values: 'falsy' }).isEmail().withMessage('Invalid email address').customSanitizer(normalizeEmail),
   body('password').if(body('role').isIn(STAFF_ROLES)).exists().withMessage('password is required for staff accounts'),
-  body('password')
-    .optional()
-    .isString()
-    .isLength({ min: 8, max: 72 })
-    .withMessage('Password must be 8–72 characters')
-    .matches(/[A-Za-z]/)
-    .withMessage('Password must contain a letter')
-    .matches(/\d/)
-    .withMessage('Password must contain a number'),
+  body('password').optional().isString().isLength({ min: 8, max: 64 }).withMessage('Password must be 8–64 characters'),
   body('email').if(body('role').isIn(STAFF_ROLES)).exists({ values: 'falsy' }).withMessage('email is required for staff accounts'),
   body().custom((b) => {
     if (!b.phone && !b.email) throw new Error('Provide phone or email');
@@ -125,15 +117,7 @@ const adminUpdateUser = [
     .withMessage('Invalid phone number')
     .customSanitizer(normalizePhone),
   body('email').optional({ values: 'null' }).isEmail().withMessage('Invalid email address').customSanitizer(normalizeEmail),
-  body('password')
-    .optional()
-    .isString()
-    .isLength({ min: 8, max: 72 })
-    .withMessage('Password must be 8–72 characters')
-    .matches(/[A-Za-z]/)
-    .withMessage('Password must contain a letter')
-    .matches(/\d/)
-    .withMessage('Password must contain a number'),
+  body('password').optional().isString().isLength({ min: 8, max: 64 }).withMessage('Password must be 8–64 characters'),
   nullableUrl('profile_image'),
   body('language').optional().isIn(LANGUAGES),
   body('city_id').optional({ values: 'null' }).isUUID(),
