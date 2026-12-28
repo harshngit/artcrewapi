@@ -66,11 +66,19 @@ const sendResetCodeEmail = async (email, code) => {
     consoleLog(`[email:console] Password reset code for ${email}: ${code}`);
     return;
   }
+  const minutes = env.reset.expiryMinutes;
   await tx.sendMail({
     from: env.smtp.from,
     to: email,
     subject: `Your Art Crew password reset code is ${code}`,
-    text: `Use ${code} to reset your Art Crew password. It expires in ${env.reset.expiryMinutes} minutes. If you did not ask for this, ignore this email.`,
+    text: `Use ${code} to reset your Art Crew password. It expires in ${minutes} minutes. If you did not ask for this, ignore this email.`,
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1a1a1a">
+  <h2 style="margin:0 0 16px;font-size:20px">Reset your Art Crew password</h2>
+  <p style="margin:0 0 16px;font-size:15px">Enter this code in the app to choose a new password:</p>
+  <p style="margin:0 0 16px;font-size:32px;font-weight:bold;letter-spacing:8px">${code}</p>
+  <p style="margin:0 0 8px;font-size:14px;color:#555">The code expires in ${minutes} minutes. Don't share it with anyone.</p>
+  <p style="margin:0;font-size:14px;color:#555">If you didn't ask to reset your password, you can ignore this email. Your password stays the same.</p>
+</div>`,
   });
 };
 

@@ -55,6 +55,20 @@ describe('POST /auth/password/forgot delivery is fire-and-forget', () => {
     spy.mockRestore();
   });
 
+  test('a reset asked by phone is also emailed to the account email (works without SMS)', async () => {
+    jest.spyOn(logger, 'error').mockImplementation(() => {});
+    const { user } = await createUser('customer');
+    const before = notifier.sendResetCodeEmail.mock.calls.length;
+
+    const res = await api.post('/auth/password/forgot').send({ identifier: user.phone });
+    expect(res.status).toBe(200);
+
+    await waitFor(() => notifier.sendResetCodeEmail.mock.calls.length === before + 1);
+    expect(notifier.sendResetCodeEmail).toHaveBeenLastCalledWith(user.email, res.body.data.dev_reset_code);
+    expect(notifier.sendResetCodeSms).toHaveBeenLastCalledWith(user.phone, res.body.data.dev_reset_code);
+    logger.error.mockRestore();
+  });
+
   test('unknown identifiers never trigger a send', async () => {
     const before = notifier.sendResetCodeEmail.mock.calls.length;
     const res = await api.post('/auth/password/forgot').send({ identifier: uniqueEmail('ghost') });

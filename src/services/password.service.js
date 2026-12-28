@@ -164,18 +164,25 @@ const forgotPassword = async ({ identifierType, identifier, ip }) => {
   });
 
   if (!canReset) return {};
-  deliverResetCode(identifierType, identifier, code);
+  deliverResetCode(identifierType, identifier, code, user);
   return env.reset.devMode ? { dev_reset_code: code } : {};
 };
 
 // Fire-and-forget: the response must not wait for email/SMS, or its timing would reveal that the account exists.
 // Failures are logged, never thrown (there is no request left to fail).
-const deliverResetCode = (identifierType, identifier, code) => {
-  const send = identifierType === 'phone' ? sendResetCodeSms : sendResetCodeEmail;
+// Asked by email → the code goes to that email. Asked by phone → SMS to the phone AND an email to the account's
+// email (when it has one), so the reset still works without an SMS provider.
+const deliverResetCode = (identifierType, identifier, code, user) => {
+  const sends =
+    identifierType === 'phone'
+      ? [['sms', () => sendResetCodeSms(identifier, code)], ...(user.email ? [['email', () => sendResetCodeEmail(user.email, code)]] : [])]
+      : [['email', () => sendResetCodeEmail(identifier, code)]];
   setImmediate(() => {
-    Promise.resolve()
-      .then(() => send(identifier, code))
-      .catch((err) => logger.error(`[reset-code] delivery failed (${identifierType}):`, err.message));
+    for (const [channel, send] of sends) {
+      Promise.resolve()
+        .then(send)
+        .catch((err) => logger.error(`[reset-code] delivery failed (${channel}):`, err.message));
+    }
   });
 };
 
