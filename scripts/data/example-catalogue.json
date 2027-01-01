@@ -1,0 +1,48 @@
+[
+  {
+    "name": "Maternity Shoots",
+    "category": "maternity",
+    "description": "Example main package. Replace every name, price and line with the partner's own.",
+    "booking_amount": 2000,
+    "facilities": [
+      { "name": "Studio setups", "description": "Themed indoor setups" },
+      { "name": "Outfits available" },
+      { "name": "Hair & makeup", "optional": true }
+    ],
+    "terms": [
+      { "title": "Booking", "points": ["A booking amount confirms the date."] },
+      { "title": "Delivery", "points": ["Edited photos are delivered within 10 working days."] }
+    ],
+    "packages": [
+      {
+        "name": "Classic",
+        "category": "maternity",
+        "price": 12000,
+        "duration": "1 hour",
+        "deliverables": [{ "count": 15, "label": "edited photos" }],
+        "inclusions": ["1 setup", "1 outfit"]
+      },
+      {
+        "name": "Signature",
+        "category": "maternity",
+        "badge": "Most popular",
+        "price": 25000,
+        "duration": "2 hours",
+        "deliverables": [{ "count": 40, "label": "edited photos" }, { "label": "Short reel" }],
+        "inclusions": ["3 setups", "2 outfits", "Family photos"],
+        "bonuses": ["Printed photo frame"]
+      },
+      {
+        "name": "Bump to Baby Combo",
+        "category": "maternity",
+        "description": "Two shoots for one price.",
+        "price": 45000,
+        "parts": [
+          { "name": "Maternity shoot", "duration": "2 hours", "deliverables": [{ "label": "30+ edited photos" }] },
+          { "name": "Newborn shoot", "duration": "2 hours", "deliverables": [{ "label": "20–25 edited photos" }] }
+        ]
+      }
+    ],
+    "addons": [{ "name": "Home shoot (within city)", "price": 2500, "kind": "travel" }]
+  }
+]

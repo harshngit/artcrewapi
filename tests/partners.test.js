@@ -455,17 +455,17 @@ describe('package details, combos and portfolio albums', () => {
       .post('/partners/me/packages')
       .set(p.headers)
       .send({
-        name: 'Premium Maternity Experience',
+        name: 'Signature',
         occasion: 'Maternity',
         category: 'maternity',
         badge: 'Best seller',
         description: 'Indoor + outdoor',
-        price: 19999,
+        price: 25000,
         deliverables: [{ count: 30, label: '30+ edited HD photos' }, { label: 'One cinematic reel' }],
         bonuses: ['Framed poster 16"x24"'],
       });
     expect(res.status).toBe(201);
-    expect(res.body.data).toMatchObject({ category: 'maternity', badge: 'Best seller', price: 19999, combo: false });
+    expect(res.body.data).toMatchObject({ category: 'maternity', badge: 'Best seller', price: 25000, combo: false });
     expect(res.body.data.deliverables[1]).toEqual({ label: 'One cinematic reel' });
 
     const bad = await api.post('/partners/me/packages').set(p.headers).send({ name: 'X pack', price: 100, category: 'no-such-category' });
@@ -480,9 +480,9 @@ describe('package details, combos and portfolio albums', () => {
       {
         packages: [
           {
-            name: 'Journey to Parenthood',
+            name: 'Bump to Baby Combo',
             category: 'maternity',
-            price: 39999,
+            price: 45000,
             parts: [
               { name: 'Maternity Shoot', deliverables: [{ label: '30+ edited HD photos' }] },
               { name: 'New Born Shoot', inclusions: ['Props included'] },
@@ -492,7 +492,7 @@ describe('package details, combos and portfolio albums', () => {
       }
     );
     const own = (await api.get('/partners/me/packages').set(p.headers)).body.data[0];
-    expect(own).toMatchObject({ price: 39999, combo: true });
+    expect(own).toMatchObject({ price: 45000, combo: true });
     expect(own.parts.map((x) => x.price)).toEqual([null, null]);
 
     // Parts must be all priced or all included
@@ -512,7 +512,7 @@ describe('package details, combos and portfolio albums', () => {
 
     const quote = await api.post('/bookings/quote').send({ partner_id: p.partner.id, package_id: own.id, dates: [addDays(todayIst(), 9)] });
     expect(quote.status).toBe(200);
-    expect(quote.body.data.total).toBe(39999);
+    expect(quote.body.data.total).toBe(45000);
     const picked = await api
       .post('/bookings/quote')
       .send({ partner_id: p.partner.id, package_id: own.id, part_ids: [own.parts[0].id], dates: [addDays(todayIst(), 9)] });
@@ -528,7 +528,7 @@ describe('package details, combos and portfolio albums', () => {
     const res = await api
       .patch('/partners/me')
       .set(p.headers)
-      .send({ display_name: 'Tango Babystories', area: 'Palam Vihar', portfolio_albums: albums });
+      .send({ display_name: 'Lens & Light', area: 'Model Town', portfolio_albums: albums });
     expect(res.status).toBe(200);
     const me = (await api.get('/partners/me').set(p.headers)).body.data;
     expect(me.portfolio_albums).toEqual(albums);
@@ -565,17 +565,16 @@ describe('package details, combos and portfolio albums', () => {
       .post('/partners/me/package-groups')
       .set(p.headers)
       .send({
-        name: 'Maternity Photography Package 2026-27',
+        name: 'Maternity Shoots',
         category: 'maternity',
-        booking_amount: 5000,
-        facilities: [{ name: 'Designer maternity gowns' }, { name: 'Professional hair & makeup', optional: true }],
+        booking_amount: 2000,
+        facilities: [{ name: 'Studio setups' }, { name: 'Hair & makeup', optional: true }],
         terms: [{ title: 'Delivery', points: ['Within 15 working days'] }],
       });
     expect(group.status).toBe(201);
     const gid = group.body.data.id;
-    const mini = (await api.post('/partners/me/packages').set(p.headers).send({ group_id: gid, name: 'Maternity Mini', price: 6999 })).body
-      .data;
-    const premium = (await api.post('/partners/me/packages').set(p.headers).send({ group_id: gid, name: 'Premium', price: 19999 })).body
+    const mini = (await api.post('/partners/me/packages').set(p.headers).send({ group_id: gid, name: 'Classic', price: 12000 })).body.data;
+    const premium = (await api.post('/partners/me/packages').set(p.headers).send({ group_id: gid, name: 'Signature', price: 25000 })).body
       .data;
     const home = (
       await api.post('/partners/me/addons').set(p.headers).send({ group_id: gid, name: 'Home shoot', price: 3000, kind: 'travel' })
@@ -592,9 +591,9 @@ describe('package details, combos and portfolio albums', () => {
     ).toBe(422);
 
     const g = (await api.get(`/partners/me/package-groups/${gid}`).set(p.headers)).body.data;
-    expect(g).toMatchObject({ booking_amount: 5000, starting_price: 6999, addons: [expect.objectContaining({ name: 'Home shoot' })] });
-    expect(g.facilities[1]).toEqual({ name: 'Professional hair & makeup', description: null, optional: true });
-    expect(g.packages.map((k) => k.name)).toEqual(['Maternity Mini', 'Premium']);
+    expect(g).toMatchObject({ booking_amount: 2000, starting_price: 12000, addons: [expect.objectContaining({ name: 'Home shoot' })] });
+    expect(g.facilities[1]).toEqual({ name: 'Hair & makeup', description: null, optional: true });
+    expect(g.packages.map((k) => k.name)).toEqual(['Classic', 'Signature']);
     expect(g.packages[1].addons.map((a) => a.name)).toEqual(['Hair & makeup']);
     const profile = (await api.get(`/partners/${p.partner.id}`)).body.data;
     expect(profile.package_groups).toHaveLength(1);
@@ -602,7 +601,7 @@ describe('package details, combos and portfolio albums', () => {
 
     // Add-ons only go with their package
     const quote = (body) => api.post('/bookings/quote').send({ partner_id: p.partner.id, dates: [addDays(todayIst(), 9)], ...body });
-    expect((await quote({ package_id: premium.id, addon_ids: [home.id, makeup.id] })).body.data.total).toBe(19999 + 3000 + 2500);
+    expect((await quote({ package_id: premium.id, addon_ids: [home.id, makeup.id] })).body.data.total).toBe(25000 + 3000 + 2500);
     expect((await quote({ package_id: mini.id, addon_ids: [home.id] })).status).toBe(200);
     expect((await quote({ package_id: mini.id, addon_ids: [makeup.id] })).status).toBe(422);
     const loose = profile.packages.find((k) => k.name === 'Loose package');
@@ -612,11 +611,11 @@ describe('package details, combos and portfolio albums', () => {
     expect((await api.delete(`/partners/me/package-groups/${gid}`).set(p.headers)).body.code).toBe('GROUP_NOT_EMPTY');
   });
 
-  test('the Tango Babystories file: 3 main packages, 8 sub packages, add-ons', async () => {
+  test('the example catalogue file (import format) passes the rules', async () => {
     const { validationResult } = require('express-validator');
     const rules = require('../src/validations/partner.validation');
-    const data = require('../scripts/data/tango-babystories-packages.json');
-    expect(data.map((g) => g.packages.length)).toEqual([3, 2, 3]);
+    const data = require('../scripts/data/example-catalogue.json');
+    expect(data.map((g) => g.packages.length)).toEqual([3]);
     const check = async (chain, body) => {
       const req = { body: JSON.parse(JSON.stringify(body)) };
       for (const rule of chain) await rule.run(req);
@@ -642,12 +641,8 @@ describe('package details, combos and portfolio albums', () => {
           .expect(201);
     }
     const groups = (await api.get('/partners/me/package-groups').set(p.headers)).body.data;
-    expect(groups.map((g) => [g.booking_amount, g.packages.length, g.addons.length])).toEqual([
-      [5000, 3, 1],
-      [3000, 2, 1],
-      [3000, 3, 1],
-    ]);
-    expect(groups[0].packages.find((k) => k.name === 'Journey to Parenthood')).toMatchObject({ price: 39999, combo: true });
-    expect(groups.flatMap((g) => g.packages).filter((k) => k.badge === 'Best seller')).toHaveLength(3);
+    expect(groups.map((g) => [g.booking_amount, g.packages.length, g.addons.length])).toEqual([[2000, 3, 1]]);
+    expect(groups[0].packages.find((k) => k.name === 'Bump to Baby Combo')).toMatchObject({ price: 45000, combo: true });
+    expect(groups[0].packages.filter((k) => k.badge === 'Most popular')).toHaveLength(1);
   });
 });

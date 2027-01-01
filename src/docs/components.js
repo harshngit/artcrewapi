@@ -298,14 +298,14 @@ const schemas = {
     properties: {
       id: uuid('5d7e9f10-2a3b-4c5d-8e9f-0a1b2c3d4e5f'),
       group_id: { type: 'string', nullable: true, description: 'The main package it belongs to' },
-      name: { type: 'string', example: 'Premium Maternity Experience' },
+      name: { type: 'string', example: 'Signature maternity shoot' },
       occasion: { type: 'string', nullable: true, example: 'Maternity' },
       category: { type: 'string', nullable: true, example: 'maternity', description: 'Category slug (GET /categories)' },
       badge: { type: 'string', nullable: true, example: 'Best seller' },
       description: { type: 'string', nullable: true },
       price: {
         type: 'integer',
-        example: 19999,
+        example: 25000,
         description: 'Sum of priced `parts` when there are any, otherwise the fixed price (also for combos). Whole rupees.',
       },
       combo: {
@@ -332,7 +332,7 @@ const schemas = {
         nullable: true,
         description: 'Main package (GET /partners/me/package-groups); null detaches',
       },
-      name: { type: 'string', minLength: 2, maxLength: 120, example: 'Premium Maternity Experience' },
+      name: { type: 'string', minLength: 2, maxLength: 120, example: 'Signature maternity shoot' },
       occasion: { type: 'string', nullable: true, example: 'Maternity' },
       category: { type: 'string', nullable: true, example: 'maternity', description: 'An existing category slug (GET /categories)' },
       badge: { type: 'string', nullable: true, maxLength: 30, example: 'Best seller' },
@@ -390,7 +390,7 @@ const schemas = {
     description: 'A main package: sub packages (each with its own add-ons), add-ons for the whole main package, facilities and terms.',
     properties: {
       id: uuid(),
-      name: { type: 'string', example: 'Maternity Photography Package 2026-27' },
+      name: { type: 'string', example: 'Maternity Shoots' },
       category: { type: 'string', nullable: true, example: 'maternity' },
       description: { type: 'string', nullable: true },
       cover_url: { type: 'string', nullable: true },
@@ -399,7 +399,7 @@ const schemas = {
         items: {
           type: 'object',
           properties: {
-            name: { type: 'string', example: 'Professional hair & makeup' },
+            name: { type: 'string', example: 'Hair & makeup' },
             description: { type: 'string', nullable: true },
             optional: { type: 'boolean', description: 'Optional / add-on (not included by default)' },
           },
@@ -415,7 +415,7 @@ const schemas = {
       booking_amount: {
         type: 'integer',
         nullable: true,
-        example: 5000,
+        example: 2000,
         description: "The partner's stated booking amount (for display; the app's advance is still charged at checkout)",
       },
       starting_price: { type: 'integer', nullable: true, description: 'Lowest sub package price' },

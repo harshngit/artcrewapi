@@ -347,7 +347,7 @@ router.delete('/me/blocks/:date', owner, v.removeBlock, validate, ctrl.removeBlo
  *     tags: [Catalogue]
  *     summary: My main packages
  *     description: |
- *       Main packages (e.g. "Maternity Photography Package 2026-27"), each with its sub packages (`packages`, each with
+ *       Main packages (e.g. "Maternity Shoots"), each with its sub packages (`packages`, each with
  *       its own `addons`), the add-ons for the whole main package, facilities, terms and booking amount. Put a sub
  *       package in a main package with `group_id` on POST/PATCH /partners/me/packages.
  *     x-roles: [vendor_owner]
@@ -376,7 +376,7 @@ router.delete('/me/blocks/:date', owner, v.removeBlock, validate, ctrl.removeBlo
  *       content:
  *         application/json:
  *           schema: { $ref: '#/components/schemas/PackageGroupInput' }
- *           example: { name: 'Maternity Photography Package 2026-27', category: maternity, booking_amount: 5000, facilities: [{ name: 'Designer maternity gowns' }, { name: 'Professional hair & makeup', optional: true }], terms: [{ title: Delivery, points: ['Final edited photographs within 15 working days.'] }] }
+ *           example: { name: 'Maternity Shoots', category: maternity, booking_amount: 2000, facilities: [{ name: 'Studio setups' }, { name: 'Hair & makeup', optional: true }], terms: [{ title: Delivery, points: ['Final edited photographs within 10 working days.'] }] }
  *     responses:
  *       201:
  *         description: Created

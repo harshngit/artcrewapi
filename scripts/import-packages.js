@@ -3,12 +3,12 @@
 // using the same validation and rules as the /partners/me/package-groups, /packages and /addons endpoints.
 // Anything the partner already has with the same name is skipped, so it is safe to run again.
 //
-//   node scripts/import-packages.js --email owner@example.com                      dry run: validates, prints the plan
-//   node scripts/import-packages.js --email owner@example.com --apply              create everything
-//   node scripts/import-packages.js --phone 9417115495 --file scripts/data/x.json  another partner / file
+//   node scripts/import-packages.js --email owner@example.com --file catalogue.json           dry run: validates, prints the plan
+//   node scripts/import-packages.js --email owner@example.com --file catalogue.json --apply   create everything
+//   (--phone 98XXXXXXXX instead of --email works too)
 //
 // File: [{ ...main package fields, packages: [sub package bodies], addons: [add-on bodies] }]
-// Default: scripts/data/tango-babystories-packages.json (Maternity, Newborn, One Year packages 2026-27).
+// See scripts/data/example-catalogue.json for the format (made-up example content).
 const path = require('path');
 const { validationResult } = require('express-validator');
 
@@ -26,7 +26,7 @@ const arg = (name) => {
   return i > -1 ? process.argv[i + 1] : undefined;
 };
 const APPLY = process.argv.includes('--apply');
-const FILE = path.resolve(arg('file') || path.join(__dirname, 'data', 'tango-babystories-packages.json'));
+const FILE = arg('file') && path.resolve(arg('file'));
 const key = (name) => name.trim().toLowerCase();
 
 // Runs the API's validation rules on one body; returns the sanitised body or throws with the messages.
@@ -45,6 +45,7 @@ const main = async () => {
   const email = arg('email');
   const phone = arg('phone');
   if (!email && !phone) throw new Error('Pass --email or --phone of the partner owner account');
+  if (!FILE) throw new Error('Pass --file <catalogue.json> (format: scripts/data/example-catalogue.json)');
   const user = email ? await UserModel.findBy('email', normalizeEmail(email)) : await UserModel.findBy('phone', normalizePhone(phone));
   if (!user) throw new Error('No account with that email / phone');
   const partner = await PartnerModel.findByUserId(user.id);
