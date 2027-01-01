@@ -124,31 +124,42 @@ const replaceTags = async (partnerId, kind, values, db = pool) => {
   }
 };
 
-// ── Media ── returns { [partnerId]: { cover: url|null, avatar: url|null, portfolio: [urls] } }
+// ── Media ── returns { [partnerId]: { cover, avatar, portfolio: [urls], albums: [{ name, photos: [urls] }] } }
+// `portfolio` is every portfolio photo in order; `albums` groups the ones saved in a named album.
 const getMedia = async (partnerIds, kinds = null) => {
   if (!partnerIds.length) return {};
   const { rows } = await pool.query(
-    `SELECT partner_id, kind, url FROM media
+    `SELECT partner_id, kind, url, album FROM media
      WHERE partner_id = ANY($1::uuid[]) ${kinds ? 'AND kind = ANY($2::text[])' : ''}
      ORDER BY sort_order, created_at`,
     kinds ? [partnerIds, kinds] : [partnerIds]
   );
   const out = {};
   for (const r of rows) {
-    const m = (out[r.partner_id] = out[r.partner_id] || { cover: null, avatar: null, portfolio: [] });
-    if (r.kind === 'portfolio') m.portfolio.push(r.url);
-    else m[r.kind] = r.url;
+    const m = (out[r.partner_id] = out[r.partner_id] || { cover: null, avatar: null, portfolio: [], albums: [] });
+    if (r.kind !== 'portfolio') {
+      m[r.kind] = r.url;
+      continue;
+    }
+    m.portfolio.push(r.url);
+    if (r.album) {
+      let album = m.albums.find((a) => a.name === r.album);
+      if (!album) m.albums.push((album = { name: r.album, photos: [] }));
+      album.photos.push(r.url);
+    }
   }
   return out;
 };
 
+// `urls`: a flat list, or for the portfolio [{ name, photos }] albums (kept in the given order).
 const replaceMedia = async (partnerId, kind, urls, db = pool) => {
   await db.query('DELETE FROM media WHERE partner_id = $1 AND kind = $2', [partnerId, kind]);
-  if (urls.length) {
+  const rows = urls.flatMap((u) => (typeof u === 'string' ? [[u, null]] : u.photos.map((p) => [p, u.name.trim()])));
+  if (rows.length) {
     await db.query(
-      `INSERT INTO media (partner_id, kind, url, sort_order)
-       SELECT $1, $2, u, (o - 1)::smallint FROM unnest($3::text[]) WITH ORDINALITY AS t(u, o)`,
-      [partnerId, kind, urls]
+      `INSERT INTO media (partner_id, kind, url, album, sort_order)
+       SELECT $1, $2, u, a, (o - 1)::smallint FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS t(u, a, o)`,
+      [partnerId, kind, rows.map((r) => r[0]), rows.map((r) => r[1])]
     );
   }
 };

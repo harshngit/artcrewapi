@@ -2,7 +2,7 @@
 const pool = require('../config/db');
 
 const PACKAGE_SELECT = `
-  SELECT k.id, k.partner_id, k.name, k.occasion, k.fixed_price, pp.price, k.duration, k.deliverables,
+  SELECT k.id, k.partner_id, k.group_id, k.name, k.occasion, k.category, k.badge, k.description, k.fixed_price, pp.price, k.duration, k.deliverables,
          k.inclusions, k.bonuses, k.active, k.sort_order, k.created_at, k.updated_at,
          COALESCE((SELECT json_agg(json_build_object('id', e.id, 'name', e.name, 'price', e.price, 'duration', e.duration,
                                                      'deliverables', e.deliverables, 'inclusions', e.inclusions)
@@ -10,7 +10,21 @@ const PACKAGE_SELECT = `
                    FROM package_events e WHERE e.package_id = k.id), '[]'::json) AS parts
   FROM packages k JOIN package_prices pp ON pp.package_id = k.id`;
 
-const PACKAGE_COLUMNS = ['name', 'occasion', 'fixed_price', 'duration', 'deliverables', 'inclusions', 'bonuses', 'active', 'sort_order'];
+const PACKAGE_COLUMNS = [
+  'group_id',
+  'name',
+  'occasion',
+  'category',
+  'badge',
+  'description',
+  'fixed_price',
+  'duration',
+  'deliverables',
+  'inclusions',
+  'bonuses',
+  'active',
+  'sort_order',
+];
 const JSON_COLUMNS = new Set(['deliverables', 'inclusions', 'bonuses']);
 
 const toDb = (col, value) => (JSON_COLUMNS.has(col) ? JSON.stringify(value) : value);
@@ -46,7 +60,7 @@ const replaceParts = async (packageId, parts, db) => {
       [
         packageId,
         part.name,
-        part.price,
+        part.price ?? null,
         part.duration ?? null,
         JSON.stringify(part.deliverables || []),
         JSON.stringify(part.inclusions || []),
@@ -91,8 +105,9 @@ const deletePackage = async (partnerId, id) => {
 };
 
 // ── Add-ons ──
-const ADDON_SELECT = 'SELECT id, partner_id, name, description, price, kind, active, sort_order, created_at, updated_at FROM addons';
-const ADDON_COLUMNS = ['name', 'description', 'price', 'kind', 'active', 'sort_order'];
+const ADDON_SELECT =
+  'SELECT id, partner_id, group_id, package_id, name, description, price, kind, active, sort_order, created_at, updated_at FROM addons';
+const ADDON_COLUMNS = ['group_id', 'package_id', 'name', 'description', 'price', 'kind', 'active', 'sort_order'];
 
 const listAddons = async (partnerIds, { activeOnly = false } = {}) => {
   if (!partnerIds.length) return [];
@@ -144,7 +159,83 @@ const deleteAddon = async (partnerId, id) => {
   return rowCount === 1;
 };
 
+// ── Main packages (package_groups) ──
+const GROUP_SELECT = `SELECT id, partner_id, name, category, description, cover_url, facilities, terms, booking_amount, active,
+  sort_order, created_at, updated_at FROM package_groups`;
+const GROUP_COLUMNS = ['name', 'category', 'description', 'cover_url', 'facilities', 'terms', 'booking_amount', 'active', 'sort_order'];
+const GROUP_JSON = new Set(['facilities', 'terms']);
+const groupValue = (c, v) => (GROUP_JSON.has(c) ? JSON.stringify(v) : v);
+
+const listGroups = async (partnerIds, { activeOnly = false } = {}) => {
+  if (!partnerIds.length) return [];
+  const { rows } = await pool.query(
+    `${GROUP_SELECT} WHERE partner_id = ANY($1::uuid[]) AND deleted_at IS NULL ${activeOnly ? 'AND active' : ''}
+     ORDER BY sort_order, created_at`,
+    [partnerIds]
+  );
+  return rows;
+};
+
+const findGroup = async (partnerId, id) => {
+  const { rows } = await pool.query(`${GROUP_SELECT} WHERE id = $1 AND partner_id = $2 AND deleted_at IS NULL`, [id, partnerId]);
+  return rows[0] || null;
+};
+
+const countGroups = async (partnerId) => {
+  const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM package_groups WHERE partner_id = $1 AND deleted_at IS NULL', [
+    partnerId,
+  ]);
+  return rows[0].n;
+};
+
+const createGroup = async (partnerId, data) => {
+  const columns = GROUP_COLUMNS.filter((c) => data[c] !== undefined);
+  const { rows } = await pool.query(
+    `INSERT INTO package_groups (partner_id${columns.map((c) => `, ${c}`).join('')})
+     VALUES ($1${columns.map((_, i) => `, $${i + 2}`).join('')}) RETURNING id`,
+    [partnerId, ...columns.map((c) => groupValue(c, data[c]))]
+  );
+  return findGroup(partnerId, rows[0].id);
+};
+
+const updateGroup = async (partnerId, id, data) => {
+  const columns = GROUP_COLUMNS.filter((c) => data[c] !== undefined);
+  if (columns.length) {
+    await pool.query(
+      `UPDATE package_groups SET ${columns.map((c, i) => `${c} = $${i + 3}`).join(', ')}
+       WHERE id = $1 AND partner_id = $2 AND deleted_at IS NULL`,
+      [id, partnerId, ...columns.map((c) => groupValue(c, data[c]))]
+    );
+  }
+  return findGroup(partnerId, id);
+};
+
+// Sub packages and add-ons still in the main package (deleting it is refused while it has any).
+const groupUsage = async (id) => {
+  const { rows } = await pool.query(
+    `SELECT (SELECT COUNT(*) FROM packages WHERE group_id = $1 AND deleted_at IS NULL)::int AS packages,
+            (SELECT COUNT(*) FROM addons WHERE group_id = $1 AND deleted_at IS NULL)::int AS addons`,
+    [id]
+  );
+  return rows[0];
+};
+
+const deleteGroup = async (partnerId, id) => {
+  const { rowCount } = await pool.query(
+    'UPDATE package_groups SET deleted_at = NOW(), active = FALSE WHERE id = $1 AND partner_id = $2 AND deleted_at IS NULL',
+    [id, partnerId]
+  );
+  return rowCount === 1;
+};
+
 module.exports = {
+  listGroups,
+  findGroup,
+  countGroups,
+  createGroup,
+  updateGroup,
+  groupUsage,
+  deleteGroup,
   listPackages,
   findPackage,
   countPackages,

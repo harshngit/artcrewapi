@@ -445,3 +445,209 @@ describe('favourites', () => {
     expect((await api.get('/me/favourites').set(draft.headers)).status).toBe(403);
   });
 });
+
+// ─────────────────────────── Package details, combos, portfolio albums ───────────────────────────
+
+describe('package details, combos and portfolio albums', () => {
+  test('category, badge, description and label-only deliverables', async () => {
+    const p = await newPartner('freelancer');
+    const res = await api
+      .post('/partners/me/packages')
+      .set(p.headers)
+      .send({
+        name: 'Premium Maternity Experience',
+        occasion: 'Maternity',
+        category: 'maternity',
+        badge: 'Best seller',
+        description: 'Indoor + outdoor',
+        price: 19999,
+        deliverables: [{ count: 30, label: '30+ edited HD photos' }, { label: 'One cinematic reel' }],
+        bonuses: ['Framed poster 16"x24"'],
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({ category: 'maternity', badge: 'Best seller', price: 19999, combo: false });
+    expect(res.body.data.deliverables[1]).toEqual({ label: 'One cinematic reel' });
+
+    const bad = await api.post('/partners/me/packages').set(p.headers).send({ name: 'X pack', price: 100, category: 'no-such-category' });
+    expect(bad.status).toBe(422);
+    expect(bad.body.errors[0].field).toBe('category');
+  });
+
+  test('a combo (parts without prices) costs the package price and is booked whole', async () => {
+    const p = await livePartner(
+      'freelancer',
+      {},
+      {
+        packages: [
+          {
+            name: 'Journey to Parenthood',
+            category: 'maternity',
+            price: 39999,
+            parts: [
+              { name: 'Maternity Shoot', deliverables: [{ label: '30+ edited HD photos' }] },
+              { name: 'New Born Shoot', inclusions: ['Props included'] },
+            ],
+          },
+        ],
+      }
+    );
+    const own = (await api.get('/partners/me/packages').set(p.headers)).body.data[0];
+    expect(own).toMatchObject({ price: 39999, combo: true });
+    expect(own.parts.map((x) => x.price)).toEqual([null, null]);
+
+    // Parts must be all priced or all included
+    const mixed = await api
+      .post('/partners/me/packages')
+      .set(p.headers)
+      .send({ name: 'Mixed', price: 1000, parts: [{ name: 'A', price: 500 }, { name: 'B' }] });
+    expect(mixed.status).toBe(422);
+    expect(
+      (
+        await api
+          .post('/partners/me/packages')
+          .set(p.headers)
+          .send({ name: 'No price combo', parts: [{ name: 'A' }] })
+      ).status
+    ).toBe(422);
+
+    const quote = await api.post('/bookings/quote').send({ partner_id: p.partner.id, package_id: own.id, dates: [addDays(todayIst(), 9)] });
+    expect(quote.status).toBe(200);
+    expect(quote.body.data.total).toBe(39999);
+    const picked = await api
+      .post('/bookings/quote')
+      .send({ partner_id: p.partner.id, package_id: own.id, part_ids: [own.parts[0].id], dates: [addDays(todayIst(), 9)] });
+    expect(picked.status).toBe(422);
+  });
+
+  test('portfolio albums: saved by name, shown grouped and flat; not together with portfolio', async () => {
+    const p = await newPartner('freelancer');
+    const albums = [
+      { name: 'Maternity', photos: photos(2) },
+      { name: 'New Born', photos: ['https://cdn.example.com/nb1.jpg'] },
+    ];
+    const res = await api
+      .patch('/partners/me')
+      .set(p.headers)
+      .send({ display_name: 'Tango Babystories', area: 'Palam Vihar', portfolio_albums: albums });
+    expect(res.status).toBe(200);
+    const me = (await api.get('/partners/me').set(p.headers)).body.data;
+    expect(me.portfolio_albums).toEqual(albums);
+    expect(me.portfolio).toEqual([...photos(2), 'https://cdn.example.com/nb1.jpg']);
+
+    const both = await api
+      .patch('/partners/me')
+      .set(p.headers)
+      .send({ portfolio: photos(3), portfolio_albums: albums });
+    expect(both.status).toBe(422);
+    const dup = await api
+      .patch('/partners/me')
+      .set(p.headers)
+      .send({
+        portfolio_albums: [
+          { name: 'Kids', photos: photos(1) },
+          { name: 'kids', photos: photos(1) },
+        ],
+      });
+    expect(dup.status).toBe(422);
+
+    // A flat portfolio replaces the albums
+    await api
+      .patch('/partners/me')
+      .set(p.headers)
+      .send({ portfolio: photos(3) })
+      .expect(200);
+    expect((await api.get('/partners/me').set(p.headers)).body.data.portfolio_albums).toEqual([]);
+  });
+
+  test('main package → sub packages → add-ons, on the profile and in booking', async () => {
+    const p = await livePartner('freelancer', {}, { packages: [{ name: 'Loose package', price: 5000 }] });
+    const group = await api
+      .post('/partners/me/package-groups')
+      .set(p.headers)
+      .send({
+        name: 'Maternity Photography Package 2026-27',
+        category: 'maternity',
+        booking_amount: 5000,
+        facilities: [{ name: 'Designer maternity gowns' }, { name: 'Professional hair & makeup', optional: true }],
+        terms: [{ title: 'Delivery', points: ['Within 15 working days'] }],
+      });
+    expect(group.status).toBe(201);
+    const gid = group.body.data.id;
+    const mini = (await api.post('/partners/me/packages').set(p.headers).send({ group_id: gid, name: 'Maternity Mini', price: 6999 })).body
+      .data;
+    const premium = (await api.post('/partners/me/packages').set(p.headers).send({ group_id: gid, name: 'Premium', price: 19999 })).body
+      .data;
+    const home = (
+      await api.post('/partners/me/addons').set(p.headers).send({ group_id: gid, name: 'Home shoot', price: 3000, kind: 'travel' })
+    ).body.data;
+    const makeup = (
+      await api
+        .post('/partners/me/addons')
+        .set(p.headers)
+        .send({ package_id: premium.id, name: 'Hair & makeup', price: 2500, kind: 'makeup' })
+    ).body.data;
+    expect(home).toMatchObject({ group_id: gid, package_id: null });
+    expect(
+      (await api.post('/partners/me/addons').set(p.headers).send({ group_id: gid, package_id: premium.id, name: 'Both', price: 1 })).status
+    ).toBe(422);
+
+    const g = (await api.get(`/partners/me/package-groups/${gid}`).set(p.headers)).body.data;
+    expect(g).toMatchObject({ booking_amount: 5000, starting_price: 6999, addons: [expect.objectContaining({ name: 'Home shoot' })] });
+    expect(g.facilities[1]).toEqual({ name: 'Professional hair & makeup', description: null, optional: true });
+    expect(g.packages.map((k) => k.name)).toEqual(['Maternity Mini', 'Premium']);
+    expect(g.packages[1].addons.map((a) => a.name)).toEqual(['Hair & makeup']);
+    const profile = (await api.get(`/partners/${p.partner.id}`)).body.data;
+    expect(profile.package_groups).toHaveLength(1);
+    expect(profile.packages).toHaveLength(3); // flat list still has everything
+
+    // Add-ons only go with their package
+    const quote = (body) => api.post('/bookings/quote').send({ partner_id: p.partner.id, dates: [addDays(todayIst(), 9)], ...body });
+    expect((await quote({ package_id: premium.id, addon_ids: [home.id, makeup.id] })).body.data.total).toBe(19999 + 3000 + 2500);
+    expect((await quote({ package_id: mini.id, addon_ids: [home.id] })).status).toBe(200);
+    expect((await quote({ package_id: mini.id, addon_ids: [makeup.id] })).status).toBe(422);
+    const loose = profile.packages.find((k) => k.name === 'Loose package');
+    expect((await quote({ package_id: loose.id, addon_ids: [home.id] })).status).toBe(422);
+
+    // Deleting a main package that still has sub packages is refused
+    expect((await api.delete(`/partners/me/package-groups/${gid}`).set(p.headers)).body.code).toBe('GROUP_NOT_EMPTY');
+  });
+
+  test('the Tango Babystories file: 3 main packages, 8 sub packages, add-ons', async () => {
+    const { validationResult } = require('express-validator');
+    const rules = require('../src/validations/partner.validation');
+    const data = require('../scripts/data/tango-babystories-packages.json');
+    expect(data.map((g) => g.packages.length)).toEqual([3, 2, 3]);
+    const check = async (chain, body) => {
+      const req = { body: JSON.parse(JSON.stringify(body)) };
+      for (const rule of chain) await rule.run(req);
+      expect(validationResult(req).array()).toEqual([]);
+    };
+    const p = await newPartner('freelancer');
+    for (const { packages, addons, ...group } of data) {
+      await check(rules.createGroup, group);
+      const gid = (await api.post('/partners/me/package-groups').set(p.headers).send(group).expect(201)).body.data.id;
+      for (const sub of packages) {
+        await check(rules.createPackage, sub);
+        await api
+          .post('/partners/me/packages')
+          .set(p.headers)
+          .send({ ...sub, group_id: gid })
+          .expect(201);
+      }
+      for (const a of addons)
+        await api
+          .post('/partners/me/addons')
+          .set(p.headers)
+          .send({ ...a, group_id: gid })
+          .expect(201);
+    }
+    const groups = (await api.get('/partners/me/package-groups').set(p.headers)).body.data;
+    expect(groups.map((g) => [g.booking_amount, g.packages.length, g.addons.length])).toEqual([
+      [5000, 3, 1],
+      [3000, 2, 1],
+      [3000, 3, 1],
+    ]);
+    expect(groups[0].packages.find((k) => k.name === 'Journey to Parenthood')).toMatchObject({ price: 39999, combo: true });
+    expect(groups.flatMap((g) => g.packages).filter((k) => k.badge === 'Best seller')).toHaveLength(3);
+  });
+});

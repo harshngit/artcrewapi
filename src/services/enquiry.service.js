@@ -81,16 +81,11 @@ const clientView = (e) => ({
   },
 });
 
-// Phone / email only once the client has booked this partner.
+// Never the client's phone or email: partners reach clients through chat and masked calls only.
 const partnerView = (e) => ({
   ...base(e),
   crm_status: e.crm_status,
-  client: {
-    id: e.client_id,
-    name: e.client_name,
-    avatar: e.client_avatar,
-    phone: e.booking_id && e.status === 'booked' ? e.client_phone : null,
-  },
+  client: { id: e.client_id, name: e.client_name, avatar: e.client_avatar },
 });
 
 // ─────────────────────────── Client ───────────────────────────

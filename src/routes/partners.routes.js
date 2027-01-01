@@ -342,6 +342,141 @@ router.delete('/me/blocks/:date', owner, v.removeBlock, validate, ctrl.removeBlo
 
 /**
  * @swagger
+ * /partners/me/package-groups:
+ *   get:
+ *     tags: [Catalogue]
+ *     summary: My main packages
+ *     description: |
+ *       Main packages (e.g. "Maternity Photography Package 2026-27"), each with its sub packages (`packages`, each with
+ *       its own `addons`), the add-ons for the whole main package, facilities, terms and booking amount. Put a sub
+ *       package in a main package with `group_id` on POST/PATCH /partners/me/packages.
+ *     x-roles: [vendor_owner]
+ *     responses:
+ *       200:
+ *         description: Main packages
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { type: array, items: { $ref: '#/components/schemas/PackageGroup' } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ *   post:
+ *     tags: [Catalogue]
+ *     summary: Create a main package
+ *     description: Freelancers and creators (not studios). Up to 20. `category` must be a slug from GET /categories.
+ *     x-roles: [vendor_owner]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/PackageGroupInput' }
+ *           example: { name: 'Maternity Photography Package 2026-27', category: maternity, booking_amount: 5000, facilities: [{ name: 'Designer maternity gowns' }, { name: 'Professional hair & makeup', optional: true }], terms: [{ title: Delivery, points: ['Final edited photographs within 15 working days.'] }] }
+ *     responses:
+ *       201:
+ *         description: Created
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/PackageGroup' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.get('/me/package-groups', owner, ctrl.listGroups);
+router.post('/me/package-groups', owner, v.createGroup, validate, ctrl.createGroup);
+
+/**
+ * @swagger
+ * /partners/me/package-groups/{id}:
+ *   get:
+ *     tags: [Catalogue]
+ *     summary: One main package
+ *     x-roles: [vendor_owner]
+ *     description: With its sub packages and add-ons.
+ *     parameters:
+ *       - $ref: '#/components/parameters/IdParam'
+ *     responses:
+ *       200:
+ *         description: Main package
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/PackageGroup' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ *   patch:
+ *     tags: [Catalogue]
+ *     summary: Edit a main package
+ *     description: Send only what changes. `facilities` / `terms`, when sent, replace the whole list.
+ *     x-roles: [vendor_owner]
+ *     parameters:
+ *       - $ref: '#/components/parameters/IdParam'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/PackageGroupInput' }
+ *     responses:
+ *       200:
+ *         description: Updated
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessEnvelope'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/PackageGroup' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ *   delete:
+ *     tags: [Catalogue]
+ *     summary: Delete a main package
+ *     description: Only when empty; 409 GROUP_NOT_EMPTY while sub packages or add-ons are still in it.
+ *     x-roles: [vendor_owner]
+ *     parameters:
+ *       - $ref: '#/components/parameters/IdParam'
+ *     responses:
+ *       200:
+ *         description: Deleted
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/SuccessEnvelope' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409: { $ref: '#/components/responses/Conflict' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
+router.get('/me/package-groups/:id', owner, v.partnerId, validate, ctrl.getGroup);
+router.patch('/me/package-groups/:id', owner, v.updateGroup, validate, ctrl.updateGroup);
+router.delete('/me/package-groups/:id', owner, v.partnerId, validate, ctrl.deleteGroup);
+
+/**
+ * @swagger
  * /partners/me/packages:
  *   get:
  *     tags: [Catalogue]

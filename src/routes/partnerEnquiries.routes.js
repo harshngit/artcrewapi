@@ -16,7 +16,7 @@ router.use(['/enquiries', '/customers'], authenticate, authorize('vendor_owner')
  *     description: |
  *       Latest activity first. Filter by `status` (open, quoted, booked, declined, cancelled, closed, expired) or by your
  *       private `crm_status` (new, contacted, follow_up, converted, lost); `q` searches code, client name, shoot type.
- *       The client's phone appears only once they have booked you.
+ *       The client's phone number is never shown: reach them through chat or a masked call.
  *     x-roles: [vendor_owner]
  *     parameters:
  *       - { name: status, in: query, schema: { type: string, enum: [open, quoted, booked, declined, cancelled, closed, expired] } }
@@ -238,7 +238,7 @@ router.post('/enquiries/:id/decline', v.decline, validate, ctrl.decline);
  *     summary: My customers
  *     description: |
  *       Everyone who sent you an enquiry or booked you, latest first: enquiries, paid bookings, completed shoots and
- *       `repeat_customer` (more than one booking). `phone` only for people who booked you.
+ *       `repeat_customer` (more than one booking). Phone numbers are never shown (use chat or a masked call).
  *     x-roles: [vendor_owner]
  *     parameters:
  *       - { name: q, in: query, description: Name contains, schema: { type: string } }
@@ -250,7 +250,7 @@ router.post('/enquiries/:id/decline', v.decline, validate, ctrl.decline);
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/SuccessEnvelope' }
- *             example: { success: true, message: Customers fetched, data: [{ id: '…', name: 'Simran Kaur', avatar: null, phone: '+9198…', enquiries: 2, bookings: 2, completed: 1, repeat_customer: true, last_activity_at: '…' }], meta: { page: 1, limit: 20, total: 1, total_pages: 1 } }
+ *             example: { success: true, message: Customers fetched, data: [{ id: '…', name: 'Simran Kaur', avatar: null, enquiries: 2, bookings: 2, completed: 1, repeat_customer: true, last_activity_at: '…' }], meta: { page: 1, limit: 20, total: 1, total_pages: 1 } }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }

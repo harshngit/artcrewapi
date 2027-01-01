@@ -41,9 +41,15 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
 
 const serializePackage = (k, { owner = false } = {}) => ({
   id: k.id,
+  group_id: k.group_id,
   name: k.name,
   occasion: k.occasion,
+  category: k.category,
+  badge: k.badge,
+  description: k.description,
   price: k.price,
+  // true: one price for the whole package, its parts are included (a combo); false: priced events to pick from.
+  combo: k.parts.length > 0 && k.parts.every((p) => p.price === null),
   duration: k.duration,
   deliverables: k.deliverables,
   inclusions: k.inclusions,
@@ -52,13 +58,37 @@ const serializePackage = (k, { owner = false } = {}) => ({
   ...(owner ? { fixed_price: k.fixed_price, active: k.active, sort_order: k.sort_order, updated_at: k.updated_at } : {}),
 });
 
+// group_id / package_id: the add-on is only for that main package / sub package (both null: for everything).
 const serializeAddon = (a, { owner = false } = {}) => ({
   id: a.id,
+  group_id: a.group_id,
+  package_id: a.package_id,
   name: a.name,
   description: a.description,
   price: a.price,
   kind: a.kind,
   ...(owner ? { active: a.active, sort_order: a.sort_order, updated_at: a.updated_at } : {}),
+});
+
+// A main package with its sub packages (each with its own add-ons) and the add-ons for the whole main package.
+const serializeGroup = (g, packages, addons, { owner = false } = {}) => ({
+  id: g.id,
+  name: g.name,
+  category: g.category,
+  description: g.description,
+  cover_url: g.cover_url,
+  facilities: g.facilities,
+  terms: g.terms,
+  booking_amount: g.booking_amount,
+  starting_price: packages.filter((k) => k.group_id === g.id).reduce((min, k) => (min === null || k.price < min ? k.price : min), null),
+  packages: packages
+    .filter((k) => k.group_id === g.id)
+    .map((k) => ({
+      ...serializePackage(k, { owner }),
+      addons: addons.filter((a) => a.package_id === k.id).map((a) => serializeAddon(a, { owner })),
+    })),
+  addons: addons.filter((a) => a.group_id === g.id).map((a) => serializeAddon(a, { owner })),
+  ...(owner ? { active: g.active, sort_order: g.sort_order, updated_at: g.updated_at } : {}),
 });
 
 // Listing card (search results, lists, favourites).
@@ -93,16 +123,17 @@ const buildCards = async (partners) => {
 
 // Everything the partner-profile screen needs. `owner` adds status, private fields and the submit checklist.
 const buildDetail = async (p, { owner = false } = {}) => {
-  const [tagsById, mediaById, schedule, packages, addons, latest] = await Promise.all([
+  const [tagsById, mediaById, schedule, groups, packages, addons, latest] = await Promise.all([
     PartnerModel.getTags([p.id]),
     PartnerModel.getMedia([p.id]),
     ScheduleModel.getSchedule(p.id),
+    CatalogueModel.listGroups([p.id], { activeOnly: !owner }),
     CatalogueModel.listPackages([p.id], { activeOnly: !owner }),
     CatalogueModel.listAddons([p.id], { activeOnly: !owner }),
     ReviewModel.listForPartner(p.id, { limit: 10 }),
   ]);
   const tags = tagsById[p.id] || {};
-  const media = mediaById[p.id] || { cover: null, avatar: null, portfolio: [] };
+  const media = mediaById[p.id] || { cover: null, avatar: null, portfolio: [], albums: [] };
 
   const detail = {
     ...cardOf(p, tags, media),
@@ -115,6 +146,7 @@ const buildDetail = async (p, { owner = false } = {}) => {
     sets: p.sets,
     capacity: p.capacity,
     portfolio: media.portfolio,
+    portfolio_albums: media.albums,
     amenities: tags.amenity || [],
     equipment: tags.equipment || [],
     niches: tags.niche || [],
@@ -122,6 +154,8 @@ const buildDetail = async (p, { owner = false } = {}) => {
     work_days: schedule ? schedule.work_days : [],
     open_hour: schedule ? schedule.open_hour : null,
     close_hour: schedule ? schedule.close_hour : null,
+    // Main package → sub packages → add-ons. `packages` / `addons` below stay the flat lists of everything.
+    package_groups: groups.map((g) => serializeGroup(g, packages, addons, { owner })),
     packages: packages.map((k) => serializePackage(k, { owner })),
     addons: addons.map((a) => serializeAddon(a, { owner })),
     reviews: latest.reviews, // newest 10; all of them via GET /partners/{id}/reviews
@@ -186,13 +220,15 @@ const assertFieldsFitType = (type, body) => {
 // Images from our storage must come from this partner's own folder. Ones already on the profile stay allowed
 // (photos saved before the folder layout), so re-sending the current list never fails.
 const assertOwnMedia = async (partner, body) => {
-  if (body.cover_url === undefined && body.avatar_url === undefined && body.portfolio === undefined) return;
+  const albumPhotos = body.portfolio_albums ? body.portfolio_albums.flatMap((a) => a.photos) : undefined;
+  if (body.cover_url === undefined && body.avatar_url === undefined && body.portfolio === undefined && !albumPhotos) return;
   const current = (await PartnerModel.getMedia([partner.id]))[partner.id] || { cover: null, avatar: null, portfolio: [] };
   const keep = [current.cover, current.avatar, ...current.portfolio].filter(Boolean);
   const prefix = StorageService.partnerPrefix(partner.id);
   if (body.cover_url) StorageService.assertOwnUrls([body.cover_url], prefix, { field: 'cover_url', keep });
   if (body.avatar_url) StorageService.assertOwnUrls([body.avatar_url], prefix, { field: 'avatar_url', keep });
   if (body.portfolio) StorageService.assertOwnUrls(body.portfolio, prefix, { field: 'portfolio', indexed: true, keep });
+  if (albumPhotos) StorageService.assertOwnUrls(albumPhotos, prefix, { field: 'portfolio_albums', keep });
 };
 
 // Applies a PATCH body to a partner inside one transaction: columns, tags and media.
@@ -208,6 +244,7 @@ const applyProfile = async (partner, body, db) => {
   if (body.cover_url !== undefined) await PartnerModel.replaceMedia(partner.id, 'cover', body.cover_url ? [body.cover_url] : [], db);
   if (body.avatar_url !== undefined) await PartnerModel.replaceMedia(partner.id, 'avatar', body.avatar_url ? [body.avatar_url] : [], db);
   if (body.portfolio !== undefined) await PartnerModel.replaceMedia(partner.id, 'portfolio', body.portfolio, db);
+  if (body.portfolio_albums !== undefined) await PartnerModel.replaceMedia(partner.id, 'portfolio', body.portfolio_albums, db);
 };
 
 const getOwnProfile = async (userId) => buildDetail(await requireOwnPartner(userId), { owner: true });
@@ -285,6 +322,7 @@ module.exports = {
   requireOwnPartner,
   serializePackage,
   serializeAddon,
+  serializeGroup,
   cardOf,
   buildCards,
   buildDetail,

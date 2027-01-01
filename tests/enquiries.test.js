@@ -81,7 +81,8 @@ describe('enquiry → quotation → booking', () => {
 
     // ── Partner CRM ──
     const ea = await enquiryFor(a.headers);
-    expect(ea).toMatchObject({ status: 'open', crm_status: 'new', client: { name: 'Simran Kaur', phone: null } });
+    expect(ea).toMatchObject({ status: 'open', crm_status: 'new', client: { name: 'Simran Kaur' } });
+    expect(ea.client.phone).toBeUndefined(); // never shown to partners (masked calls / chat only)
     await api.post(`/partners/me/enquiries/${ea.id}/notes`).set(a.headers).send({ note: 'Big wedding, bring 2nd shooter' }).expect(201);
     expect(
       (await api.post(`/partners/me/enquiries/${ea.id}/followups`).set(a.headers).send({ due_at: '2020-01-01T10:00:00Z' })).status
@@ -156,18 +157,20 @@ describe('enquiry → quotation → booking', () => {
     expect(paid.status).toBe(200);
     expect(paid.body.data).toMatchObject({ status: 'confirmed', shoot_type: 'Wedding', location: 'Hotel Park Plaza, Ludhiana' });
 
-    // The enquiry is booked; the other partner's enquiry closed; client phone now visible to A
+    // The enquiry is booked; the other partner's enquiry closed; the client's phone stays hidden from A
     const mine = (await api.get('/me/enquiries').set(client.headers)).body.data;
     expect(Object.fromEntries(mine.map((e) => [e.partner.name, e.status]))).toEqual({ 'Lens Light': 'booked', 'Frame Works': 'closed' });
     const after = (await api.get(`/partners/me/enquiries/${ea.id}`).set(a.headers)).body.data;
-    expect(after).toMatchObject({ status: 'booked', crm_status: 'converted', client: { phone: client.user.phone } });
+    expect(after).toMatchObject({ status: 'booked', crm_status: 'converted' });
+    expect(after.client.phone).toBeUndefined();
     expect(await types(b.user.id)).toContain('enquiry_closed');
     expect((await types(a.user.id)).filter((t) => t === 'booking_confirmed')).toHaveLength(1);
 
     // Accepting again is refused; the partner sees the customer
     expect((await api.post(`/quotations/${qa.body.data.id}/accept`).set(client.headers)).status).toBe(409);
     const customers = (await api.get('/partners/me/customers').set(a.headers)).body.data;
-    expect(customers[0]).toMatchObject({ name: 'Simran Kaur', enquiries: 1, bookings: 1, phone: client.user.phone });
+    expect(customers[0]).toMatchObject({ name: 'Simran Kaur', enquiries: 1, bookings: 1 });
+    expect(customers[0].phone).toBeUndefined();
 
     // PDF for both sides; strangers get 404
     const pdf = await api.get(`/quotations/${qa.body.data.id}/pdf`).set(client.headers);

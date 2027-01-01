@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "docs:export": "node scripts/export-openapi.js",
-    "storage:organize": "node scripts/organize-storage.js"
+    "storage:organize": "node scripts/organize-storage.js",
+    "packages:import": "node scripts/import-packages.js"
   },
   "engines": {
     "node": ">=20"

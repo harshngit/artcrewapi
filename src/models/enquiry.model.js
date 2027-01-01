@@ -176,7 +176,6 @@ const customers = async (partnerId, { q, limit, offset }) => {
        FROM bookings WHERE partner_id = $1 AND paid_at IS NOT NULL GROUP BY client_id
      )
      SELECT u.id, u.name, u.profile_image AS avatar,
-            CASE WHEN SUM(x.bookings) > 0 THEN u.phone END AS phone,
             SUM(x.enquiries)::int AS enquiries, SUM(x.bookings)::int AS bookings, SUM(x.completed)::int AS completed,
             SUM(x.bookings) > 1 AS repeat_customer, MAX(x.last_at) AS last_activity_at,
             COUNT(*) OVER()::int AS total_count

@@ -10,7 +10,14 @@ const MasterService = require('../services/master.service');
 const CatalogueService = require('../services/catalogue.service');
 const AvailabilityService = require('../services/availability.service');
 
-const PROFILE_KEYS = [...PartnerModel.PROFILE_COLUMNS, ...Object.keys(PartnerService.TAG_FIELDS), 'cover_url', 'avatar_url', 'portfolio'];
+const PROFILE_KEYS = [
+  ...PartnerModel.PROFILE_COLUMNS,
+  ...Object.keys(PartnerService.TAG_FIELDS),
+  'cover_url',
+  'avatar_url',
+  'portfolio',
+  'portfolio_albums',
+];
 
 const pick = (obj, keys) =>
   keys.reduce((acc, k) => {
@@ -87,11 +94,36 @@ const removeBlock = async (req, res) => {
 
 // ─────────────────────────── Packages + add-ons ───────────────────────────
 
-const PACKAGE_KEYS = ['name', 'occasion', 'price', 'duration', 'deliverables', 'inclusions', 'bonuses', 'active', 'sort_order', 'parts'];
-const ADDON_KEYS = ['name', 'description', 'price', 'kind', 'active', 'sort_order'];
+const PACKAGE_KEYS = [
+  'group_id',
+  'name',
+  'occasion',
+  'category',
+  'badge',
+  'description',
+  'price',
+  'duration',
+  'deliverables',
+  'inclusions',
+  'bonuses',
+  'active',
+  'sort_order',
+  'parts',
+];
+const ADDON_KEYS = ['group_id', 'package_id', 'name', 'description', 'price', 'kind', 'active', 'sort_order'];
+const GROUP_KEYS = ['name', 'category', 'description', 'cover_url', 'facilities', 'terms', 'booking_amount', 'active', 'sort_order'];
+const cleanGroup = (body) => {
+  if (Array.isArray(body.facilities))
+    body.facilities = body.facilities.map((x) => ({ name: x.name, description: x.description ?? null, optional: !!x.optional }));
+  if (Array.isArray(body.terms)) body.terms = body.terms.map((x) => ({ title: x.title, points: x.points }));
+  return body;
+};
 
-// Keeps only known keys of events and deliverables so nothing else reaches the JSON columns.
-const cleanDeliverables = (list) => (Array.isArray(list) ? list.map((d) => ({ count: d.count, label: d.label })) : list);
+// Keeps only known keys of events and deliverables so nothing else reaches the JSON columns. count is optional.
+const cleanDeliverables = (list) =>
+  Array.isArray(list)
+    ? list.map((d) => (d.count === undefined || d.count === null ? { label: d.label } : { count: d.count, label: d.label }))
+    : list;
 const cleanParts = (body) => {
   if (body.deliverables !== undefined) body.deliverables = cleanDeliverables(body.deliverables);
   if (Array.isArray(body.parts)) {
@@ -120,6 +152,27 @@ const updatePackage = async (req, res) => {
 const deletePackage = async (req, res) => {
   await CatalogueService.deletePackage(req.user.id, req.params.id);
   return successResponse(res, 200, 'Package deleted');
+};
+
+const listGroups = async (req, res) =>
+  successResponse(res, 200, 'Main packages fetched', await CatalogueService.listOwnGroups(req.user.id));
+const getGroup = async (req, res) =>
+  successResponse(res, 200, 'Main package fetched', await CatalogueService.getOwnGroup(req.user.id, req.params.id));
+const createGroup = async (req, res) =>
+  successResponse(
+    res,
+    201,
+    'Main package created',
+    await CatalogueService.createGroup(req.user.id, cleanGroup(pick(req.body, GROUP_KEYS)))
+  );
+const updateGroup = async (req, res) => {
+  const body = cleanGroup(pick(req.body, GROUP_KEYS));
+  if (!Object.keys(body).length) throw nothingToUpdate();
+  return successResponse(res, 200, 'Main package updated', await CatalogueService.updateGroup(req.user.id, req.params.id, body));
+};
+const deleteGroup = async (req, res) => {
+  await CatalogueService.deleteGroup(req.user.id, req.params.id);
+  return successResponse(res, 200, 'Main package deleted');
 };
 
 const listAddons = async (req, res) => successResponse(res, 200, 'Add-ons fetched', await CatalogueService.listOwnAddons(req.user.id));
@@ -189,6 +242,11 @@ module.exports = {
   updatePackage,
   deletePackage,
   listAddons,
+  listGroups,
+  getGroup,
+  createGroup,
+  updateGroup,
+  deleteGroup,
   createAddon,
   updateAddon,
   deleteAddon,

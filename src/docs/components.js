@@ -5,6 +5,7 @@
 
 const uuid = (example) => ({ type: 'string', format: 'uuid', ...(example ? { example } : {}) });
 const dateTime = { type: 'string', format: 'date-time', example: '2026-12-15T10:30:00.000Z' };
+const { ADDON_KINDS } = require('../validations/partner.validation');
 
 const errorExample = (message, code, extra = {}) => ({ success: false, message, code, ...extra });
 
@@ -258,8 +259,11 @@ const schemas = {
   // ── Phase 2: catalogue ──
   Deliverable: {
     type: 'object',
-    required: ['count', 'label'],
-    properties: { count: { type: 'integer', example: 150 }, label: { type: 'string', example: 'edited photos' } },
+    required: ['label'],
+    properties: {
+      count: { type: 'integer', nullable: true, example: 150, description: 'Optional; leave out for labels like "20–25 edited HD photos"' },
+      label: { type: 'string', example: 'edited photos' },
+    },
   },
   Part: {
     type: 'object',
@@ -267,7 +271,7 @@ const schemas = {
     properties: {
       id: uuid(),
       name: { type: 'string', example: 'Haldi' },
-      price: { type: 'integer', example: 15000, description: 'Whole rupees' },
+      price: { type: 'integer', nullable: true, example: 15000, description: 'Whole rupees. null = included in the package price (combo)' },
       duration: { type: 'string', nullable: true, example: '3 hours' },
       deliverables: { type: 'array', items: { $ref: '#/components/schemas/Deliverable' } },
       inclusions: { type: 'array', items: { type: 'string' }, example: ['Candid photography'] },
@@ -275,10 +279,15 @@ const schemas = {
   },
   PartInput: {
     type: 'object',
-    required: ['name', 'price'],
+    required: ['name'],
     properties: {
       name: { type: 'string', example: 'Haldi' },
-      price: { type: 'integer', example: 15000 },
+      price: {
+        type: 'integer',
+        nullable: true,
+        example: 15000,
+        description: 'Leave out on every part for a combo sold at the package price; otherwise set it on every part',
+      },
       duration: { type: 'string', nullable: true, example: '3 hours' },
       deliverables: { type: 'array', items: { $ref: '#/components/schemas/Deliverable' } },
       inclusions: { type: 'array', items: { type: 'string' } },
@@ -288,12 +297,20 @@ const schemas = {
     type: 'object',
     properties: {
       id: uuid('5d7e9f10-2a3b-4c5d-8e9f-0a1b2c3d4e5f'),
-      name: { type: 'string', example: 'Wedding Functions' },
-      occasion: { type: 'string', nullable: true, example: 'Wedding' },
+      group_id: { type: 'string', nullable: true, description: 'The main package it belongs to' },
+      name: { type: 'string', example: 'Premium Maternity Experience' },
+      occasion: { type: 'string', nullable: true, example: 'Maternity' },
+      category: { type: 'string', nullable: true, example: 'maternity', description: 'Category slug (GET /categories)' },
+      badge: { type: 'string', nullable: true, example: 'Best seller' },
+      description: { type: 'string', nullable: true },
       price: {
         type: 'integer',
-        example: 45000,
-        description: 'Sum of `parts` when there are any, otherwise the fixed price. Whole rupees.',
+        example: 19999,
+        description: 'Sum of priced `parts` when there are any, otherwise the fixed price (also for combos). Whole rupees.',
+      },
+      combo: {
+        type: 'boolean',
+        description: 'true: the parts are all included for the one price (booked whole); false: priced events to pick from',
       },
       duration: { type: 'string', nullable: true, example: '2 days' },
       deliverables: { type: 'array', items: { $ref: '#/components/schemas/Deliverable' } },
@@ -309,13 +326,22 @@ const schemas = {
   PackageInput: {
     type: 'object',
     properties: {
-      name: { type: 'string', minLength: 2, maxLength: 120, example: 'Wedding Functions' },
-      occasion: { type: 'string', nullable: true, example: 'Wedding' },
+      group_id: {
+        type: 'string',
+        format: 'uuid',
+        nullable: true,
+        description: 'Main package (GET /partners/me/package-groups); null detaches',
+      },
+      name: { type: 'string', minLength: 2, maxLength: 120, example: 'Premium Maternity Experience' },
+      occasion: { type: 'string', nullable: true, example: 'Maternity' },
+      category: { type: 'string', nullable: true, example: 'maternity', description: 'An existing category slug (GET /categories)' },
+      badge: { type: 'string', nullable: true, maxLength: 30, example: 'Best seller' },
+      description: { type: 'string', nullable: true, maxLength: 500 },
       price: {
         type: 'integer',
         nullable: true,
         example: 40000,
-        description: 'Fixed price; required when there are no `parts`, ignored otherwise',
+        description: 'Fixed price; required when there are no `parts` or the parts have no prices (combo), ignored otherwise',
       },
       duration: { type: 'string', nullable: true, example: '2 days' },
       deliverables: { type: 'array', maxItems: 20, items: { $ref: '#/components/schemas/Deliverable' } },
@@ -338,7 +364,9 @@ const schemas = {
       name: { type: 'string', example: 'Extra LED lights' },
       description: { type: 'string', nullable: true, example: 'Two 200W panels' },
       price: { type: 'integer', example: 1500 },
-      kind: { type: 'string', enum: ['lighting', 'props', 'wallpaper', 'other'], example: 'lighting' },
+      kind: { type: 'string', enum: ADDON_KINDS, example: 'lighting' },
+      group_id: { type: 'string', nullable: true, description: 'Only for this main package' },
+      package_id: { type: 'string', nullable: true, description: 'Only for this sub package' },
       active: { type: 'boolean', description: 'Owner only' },
       sort_order: { type: 'integer', description: 'Owner only' },
       updated_at: { ...dateTime, description: 'Owner only' },
@@ -347,10 +375,97 @@ const schemas = {
   AddonInput: {
     type: 'object',
     properties: {
-      name: { type: 'string', minLength: 2, maxLength: 120, example: 'Extra LED lights' },
+      name: { type: 'string', minLength: 2, maxLength: 120, example: 'Home shoot (within city)' },
       description: { type: 'string', nullable: true, maxLength: 500 },
-      price: { type: 'integer', minimum: 0, example: 1500 },
-      kind: { type: 'string', enum: ['lighting', 'props', 'wallpaper', 'other'], default: 'other' },
+      price: { type: 'integer', minimum: 0, example: 3000 },
+      kind: { type: 'string', enum: ADDON_KINDS, default: 'other' },
+      group_id: { type: 'string', format: 'uuid', nullable: true, description: 'Only for this main package (clears package_id)' },
+      package_id: { type: 'string', format: 'uuid', nullable: true, description: 'Only for this sub package (clears group_id)' },
+      active: { type: 'boolean', default: true },
+      sort_order: { type: 'integer', minimum: 0, maximum: 1000 },
+    },
+  },
+  PackageGroup: {
+    type: 'object',
+    description: 'A main package: sub packages (each with its own add-ons), add-ons for the whole main package, facilities and terms.',
+    properties: {
+      id: uuid(),
+      name: { type: 'string', example: 'Maternity Photography Package 2026-27' },
+      category: { type: 'string', nullable: true, example: 'maternity' },
+      description: { type: 'string', nullable: true },
+      cover_url: { type: 'string', nullable: true },
+      facilities: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', example: 'Professional hair & makeup' },
+            description: { type: 'string', nullable: true },
+            optional: { type: 'boolean', description: 'Optional / add-on (not included by default)' },
+          },
+        },
+      },
+      terms: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { title: { type: 'string', example: 'Delivery' }, points: { type: 'array', items: { type: 'string' } } },
+        },
+      },
+      booking_amount: {
+        type: 'integer',
+        nullable: true,
+        example: 5000,
+        description: "The partner's stated booking amount (for display; the app's advance is still charged at checkout)",
+      },
+      starting_price: { type: 'integer', nullable: true, description: 'Lowest sub package price' },
+      packages: {
+        type: 'array',
+        items: {
+          allOf: [
+            { $ref: '#/components/schemas/Package' },
+            { type: 'object', properties: { addons: { type: 'array', items: { $ref: '#/components/schemas/Addon' } } } },
+          ],
+        },
+      },
+      addons: { type: 'array', items: { $ref: '#/components/schemas/Addon' }, description: 'For every sub package in this main package' },
+      active: { type: 'boolean', description: 'Owner only' },
+      sort_order: { type: 'integer', description: 'Owner only' },
+    },
+  },
+  PackageGroupInput: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', minLength: 2, maxLength: 120 },
+      category: { type: 'string', nullable: true, example: 'maternity' },
+      description: { type: 'string', nullable: true, maxLength: 1000 },
+      cover_url: { type: 'string', format: 'uri', nullable: true },
+      facilities: {
+        type: 'array',
+        maxItems: 30,
+        items: {
+          type: 'object',
+          required: ['name'],
+          properties: {
+            name: { type: 'string', maxLength: 80 },
+            description: { type: 'string', maxLength: 200 },
+            optional: { type: 'boolean' },
+          },
+        },
+      },
+      terms: {
+        type: 'array',
+        maxItems: 20,
+        items: {
+          type: 'object',
+          required: ['title', 'points'],
+          properties: {
+            title: { type: 'string', maxLength: 80 },
+            points: { type: 'array', maxItems: 15, items: { type: 'string', maxLength: 300 } },
+          },
+        },
+      },
+      booking_amount: { type: 'integer', nullable: true, minimum: 0 },
       active: { type: 'boolean', default: true },
       sort_order: { type: 'integer', minimum: 0, maximum: 1000 },
     },
@@ -404,7 +519,15 @@ const schemas = {
           size_sqft: { type: 'integer', nullable: true, description: 'Studios' },
           sets: { type: 'integer', nullable: true, description: 'Studios' },
           capacity: { type: 'integer', nullable: true, description: 'Studios' },
-          portfolio: { type: 'array', items: { type: 'string' }, description: 'Image URLs in display order' },
+          portfolio: { type: 'array', items: { type: 'string' }, description: 'All portfolio image URLs in display order' },
+          portfolio_albums: {
+            type: 'array',
+            description: 'Portfolio grouped by album (only photos saved in an album)',
+            items: {
+              type: 'object',
+              properties: { name: { type: 'string', example: 'Maternity' }, photos: { type: 'array', items: { type: 'string' } } },
+            },
+          },
           amenities: { type: 'array', items: { type: 'string' }, example: ['AC', 'Makeup room'] },
           equipment: { type: 'array', items: { type: 'string' }, example: ['Profoto B10'] },
           niches: { type: 'array', items: { type: 'string' }, example: ['Food', 'Lifestyle'] },
@@ -412,6 +535,11 @@ const schemas = {
           work_days: { type: 'array', items: { type: 'integer' }, example: [1, 2, 3, 4, 5, 6], description: '1 = Monday … 7 = Sunday' },
           open_hour: { type: 'integer', nullable: true, example: 9 },
           close_hour: { type: 'integer', nullable: true, example: 20 },
+          package_groups: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/PackageGroup' },
+            description: 'Main package → sub packages → add-ons. packages / addons stay the flat lists of everything',
+          },
           packages: { type: 'array', items: { $ref: '#/components/schemas/Package' } },
           addons: { type: 'array', items: { $ref: '#/components/schemas/Addon' } },
           reviews: { type: 'array', items: { type: 'object' }, description: 'Filled once Reviews ship (Phase 3); empty for now' },
@@ -469,7 +597,24 @@ const schemas = {
         type: 'array',
         maxItems: 30,
         items: { type: 'string', format: 'uri' },
-        description: 'Studios: first photo is the cover in lists',
+        description: 'Studios: first photo is the cover in lists. Use this or portfolio_albums, not both',
+      },
+      portfolio_albums: {
+        type: 'array',
+        maxItems: 20,
+        description: 'Replaces the whole portfolio with named albums (up to 50 photos each, 100 in total)',
+        items: {
+          type: 'object',
+          required: ['name', 'photos'],
+          properties: {
+            name: { type: 'string', maxLength: 60, example: 'Maternity' },
+            photos: { type: 'array', maxItems: 50, items: { type: 'string', format: 'uri' } },
+          },
+        },
+        example: [
+          { name: 'Maternity', photos: ['https://cdn…/1.jpg'] },
+          { name: 'New Born', photos: ['https://cdn…/2.jpg'] },
+        ],
       },
       owner_name: { type: 'string', nullable: true, description: 'Studio only' },
       hourly_rate: { type: 'integer', nullable: true, description: 'Studio only' },
@@ -1426,7 +1571,7 @@ const schemas = {
   },
   PartnerEnquiry: {
     type: 'object',
-    description: 'Enquiry as the partner sees it: no partner block; a client block (phone only after booking) and the private CRM.',
+    description: 'Enquiry as the partner sees it: no partner block; a client block (no phone or email) and the private CRM.',
     properties: {
       id: { type: 'string', format: 'uuid' },
       code: { type: 'string', example: 'E1001' },
@@ -1438,7 +1583,6 @@ const schemas = {
           id: { type: 'string' },
           name: { type: 'string' },
           avatar: { type: 'string', nullable: true },
-          phone: { type: 'string', nullable: true },
         },
       },
       shoot_type: { type: 'string' },

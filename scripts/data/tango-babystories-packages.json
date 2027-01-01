@@ -1,0 +1,563 @@
+[
+  {
+    "name": "Maternity Photography Package 2026-27",
+    "category": "maternity",
+    "description": "Because this chapter of your life deserves to be remembered beautifully. Best between 28–34 weeks of pregnancy (or as advised by your doctor).",
+    "booking_amount": 5000,
+    "sort_order": 1,
+    "facilities": [
+      {
+        "name": "Designer maternity gowns",
+        "description": "Exquisite collection of designer gowns",
+        "optional": false
+      },
+      {
+        "name": "Professional hair & makeup",
+        "description": "For that perfect glow",
+        "optional": true
+      },
+      {
+        "name": "Beautiful luxury studio setups",
+        "description": "Elegant, themed and luxury setups",
+        "optional": false
+      },
+      {
+        "name": "Couple & family photos",
+        "description": "With your loved ones",
+        "optional": false
+      },
+      {
+        "name": "Professional posing guidance",
+        "description": "Natural, flattering and elegant poses",
+        "optional": false
+      },
+      {
+        "name": "High-end edited images",
+        "description": "Professionally edited in every detail",
+        "optional": false
+      },
+      {
+        "name": "Cinematic reels",
+        "description": "Relive your special moments",
+        "optional": true
+      },
+      {
+        "name": "Premium albums available",
+        "description": "Luxury albums and keepsakes",
+        "optional": true
+      },
+      {
+        "name": "Fully air-conditioned studio",
+        "description": null,
+        "optional": false
+      },
+      {
+        "name": "Easy parking facility",
+        "description": null,
+        "optional": false
+      }
+    ],
+    "terms": [
+      {
+        "title": "Booking & payment",
+        "points": [
+          "A ₹5,000 booking amount is required to confirm your session.",
+          "The booking amount is non-refundable in case of cancellation or no-show.",
+          "The remaining balance must be paid on the day of the shoot."
+        ]
+      },
+      {
+        "title": "Shoot guidelines",
+        "points": [
+          "Please arrive 15 minutes before your scheduled time.",
+          "Only husband and children are allowed in the family session unless otherwise discussed.",
+          "Bring your own nude innerwear, strapless bra, seamless undergarments and matching footwear if required.",
+          "Hair & makeup should be completed before the shoot unless booked through us.",
+          "Best scheduled between 28–34 weeks of pregnancy."
+        ]
+      },
+      {
+        "title": "Delivery",
+        "points": [
+          "Final edited photographs will be delivered within 15 working days.",
+          "Raw/unedited images will not be shared.",
+          "Additional charges apply for extra images or rush delivery."
+        ]
+      },
+      {
+        "title": "Travel charges",
+        "points": [
+          "Shoots outside Ludhiana will incur additional travel and accommodation charges.",
+          "Home maternity shoot: ₹3,000 extra (within city limits)."
+        ]
+      },
+      {
+        "title": "Rescheduling",
+        "points": [
+          "One complimentary reschedule is allowed with at least 48 hours notice.",
+          "Rescheduling due to medical emergencies will be considered on a case-by-case basis."
+        ]
+      },
+      {
+        "title": "Additional information",
+        "points": [
+          "Any fresh flowers, cakes, balloons or customised accessories requested by the client will be chargeable.",
+          "Images may be used for our portfolio and social media unless the client requests privacy before the shoot.",
+          "Tango Productions reserves the right to make creative decisions regarding poses, lighting, editing style, and final image selection."
+        ]
+      }
+    ],
+    "addons": [
+      {
+        "name": "Home maternity shoot (within city)",
+        "description": "Shoot at your home within Ludhiana city limits",
+        "price": 3000,
+        "kind": "travel"
+      }
+    ],
+    "packages": [
+      {
+        "name": "Maternity Mini",
+        "occasion": "Maternity",
+        "price": 6999,
+        "duration": "1 hour",
+        "deliverables": [
+          {
+            "count": 10,
+            "label": "professionally edited photos"
+          }
+        ],
+        "inclusions": ["1-hour shoot", "1 location", "1 outfit"],
+        "bonuses": [],
+        "sort_order": 10,
+        "category": "maternity"
+      },
+      {
+        "name": "Premium Maternity Experience",
+        "occasion": "Maternity",
+        "badge": "Best seller",
+        "price": 19999,
+        "duration": "2–3 hours",
+        "deliverables": [
+          {
+            "count": 30,
+            "label": "30+ edited HD photos"
+          },
+          {
+            "count": 1,
+            "label": "cinematic reel"
+          }
+        ],
+        "inclusions": [
+          "2–3 hour shoot",
+          "3 setups (indoor + outdoor, optional)",
+          "3 outfit changes",
+          "Couple & family photos included",
+          "2 outfits included (optional)"
+        ],
+        "bonuses": ["Baby name announcement reel template", "One framed poster 16\"x24\""],
+        "sort_order": 11,
+        "category": "maternity"
+      },
+      {
+        "name": "Journey to Parenthood",
+        "occasion": "Maternity + New Born",
+        "description": "Maternity shoot and newborn shoot together, for one price.",
+        "price": 39999,
+        "duration": "Two shoots",
+        "deliverables": [],
+        "inclusions": [],
+        "bonuses": ["Baby name announcement reel template", "Baby welcome first-day 1-hour shoot", "One framed poster 16\"x24\""],
+        "parts": [
+          {
+            "name": "Maternity Shoot",
+            "duration": "2–3 hours",
+            "deliverables": [
+              {
+                "count": 30,
+                "label": "30+ edited HD photos"
+              },
+              {
+                "count": 1,
+                "label": "cinematic reel"
+              }
+            ],
+            "inclusions": [
+              "3 setups for maternity (indoor + outdoor, optional)",
+              "3 outfit changes",
+              "Couple & family photos included",
+              "2 outfits included (optional)"
+            ]
+          },
+          {
+            "name": "New Born Shoot",
+            "duration": "2–3 hours",
+            "deliverables": [
+              {
+                "count": 20,
+                "label": "20–25 edited HD photos"
+              }
+            ],
+            "inclusions": ["6–7 setups for newborn", "Outfits included", "Props included", "Couple & family photos included"]
+          }
+        ],
+        "sort_order": 12,
+        "category": "maternity"
+      }
+    ]
+  },
+  {
+    "name": "Newborn Photography Package 2026-27",
+    "category": "baby-kids",
+    "description": "Because every little smile deserves to be remembered forever. Ideal age: 5–20 days.",
+    "booking_amount": 3000,
+    "sort_order": 2,
+    "facilities": [
+      {
+        "name": "Professional photography",
+        "description": "High-quality pictures by experienced kids photographers",
+        "optional": false
+      },
+      {
+        "name": "Beautiful studio setups",
+        "description": "Creative and themed setups",
+        "optional": false
+      },
+      {
+        "name": "Age-appropriate poses",
+        "description": "Safe, fun and natural posing",
+        "optional": false
+      },
+      {
+        "name": "Candid & fun moments",
+        "description": null,
+        "optional": false
+      },
+      {
+        "name": "High-end editing",
+        "description": "Professionally edited images",
+        "optional": false
+      },
+      {
+        "name": "Cinematic reels",
+        "description": "Short reels to relive and share",
+        "optional": true
+      },
+      {
+        "name": "Premium albums",
+        "description": "Luxury albums and keepsakes",
+        "optional": true
+      },
+      {
+        "name": "Fully air-conditioned studio",
+        "description": null,
+        "optional": false
+      },
+      {
+        "name": "Sanitised studio & props",
+        "description": "Clean, safe and hygienic space",
+        "optional": false
+      },
+      {
+        "name": "Easy parking facility",
+        "description": null,
+        "optional": false
+      }
+    ],
+    "terms": [
+      {
+        "title": "Booking & payment",
+        "points": [
+          "A ₹3,000 booking amount is required to confirm your session.",
+          "The booking amount is non-refundable in case of cancellation or no-show.",
+          "The remaining balance must be paid on the day of the shoot."
+        ]
+      },
+      {
+        "title": "Shoot guidelines",
+        "points": [
+          "The ideal age for the newborn shoot is 5–20 days.",
+          "Please arrive on time and allow extra time for feeding, soothing and breaks.",
+          "Please feed your baby well before the session.",
+          "A helper/parent must be present at all times to assist the baby.",
+          "Keep the baby awake for 30–45 minutes before the shoot."
+        ]
+      },
+      {
+        "title": "What to bring",
+        "points": [
+          "Baby essentials: diapers, wipes, feeding bottles, extra milk/formula.",
+          "Pacifier (if your baby uses one).",
+          "Change of clothes for parents and siblings."
+        ]
+      },
+      {
+        "title": "Delivery",
+        "points": [
+          "Final edited photographs will be delivered within 15 working days.",
+          "Raw/unedited images will not be shared.",
+          "Additional charges apply for extra images or rush delivery."
+        ]
+      },
+      {
+        "title": "Travel charges",
+        "points": [
+          "Shoots outside Ludhiana will incur additional travel and accommodation charges.",
+          "Home newborn shoot: ₹3,000 extra (within city limits)."
+        ]
+      },
+      {
+        "title": "Rescheduling",
+        "points": [
+          "One complimentary reschedule is allowed with at least 48 hours notice.",
+          "Rescheduling due to medical emergencies will be considered on a case-by-case basis."
+        ]
+      },
+      {
+        "title": "Additional information",
+        "points": [
+          "Any special themes, custom props, flowers or requested items will be chargeable.",
+          "Images may be used for our portfolio and social media unless the client requests privacy before the shoot.",
+          "Tango Productions reserves the right to make creative decisions regarding poses, lighting, editing style, and final image selection."
+        ]
+      }
+    ],
+    "addons": [
+      {
+        "name": "Home newborn shoot (within city)",
+        "description": "Shoot at your home within Ludhiana city limits",
+        "price": 3000,
+        "kind": "travel"
+      }
+    ],
+    "packages": [
+      {
+        "name": "Premium New Born Photography Experience",
+        "occasion": "New Born",
+        "badge": "Best seller",
+        "price": 15999,
+        "duration": "2 hours",
+        "deliverables": [
+          {
+            "count": 12,
+            "label": "12+ edited HD photos"
+          }
+        ],
+        "inclusions": ["2-hour shoot", "3 setups (indoor)", "3 outfit changes", "Newborn outfit included"],
+        "bonuses": ["One cinematic reel"],
+        "sort_order": 20,
+        "category": "baby-kids"
+      },
+      {
+        "name": "The Journey to Remembered",
+        "occasion": "New Born",
+        "price": 21999,
+        "duration": "3–4 hours",
+        "deliverables": [
+          {
+            "count": 20,
+            "label": "20–25 edited HD photos"
+          }
+        ],
+        "inclusions": [
+          "3–4 hour shoot",
+          "6–7 setups for newborn",
+          "Outfits included",
+          "Props included",
+          "Family photo-shoot included",
+          "Couple & family photos included"
+        ],
+        "bonuses": ["One newborn cinematic reel", "One framed poster 16\"x24\""],
+        "sort_order": 21,
+        "category": "baby-kids"
+      }
+    ]
+  },
+  {
+    "name": "One Year Kids Photography Package 2026-27",
+    "category": "birthday",
+    "description": "Because every little smile deserves to be remembered forever. Ideal age: 11–13 months. Outfits and eatables for the shoot are provided by the client.",
+    "booking_amount": 3000,
+    "sort_order": 3,
+    "facilities": [
+      {
+        "name": "Professional photography",
+        "description": "High-quality pictures by experienced kids photographers",
+        "optional": false
+      },
+      {
+        "name": "Beautiful studio setups",
+        "description": "Creative and themed setups",
+        "optional": false
+      },
+      {
+        "name": "Age-appropriate poses",
+        "description": "Safe, fun and natural posing",
+        "optional": false
+      },
+      {
+        "name": "Candid & fun moments",
+        "description": null,
+        "optional": false
+      },
+      {
+        "name": "High-end editing",
+        "description": "Professionally edited images",
+        "optional": false
+      },
+      {
+        "name": "Cinematic reels",
+        "description": "Short reels to relive and share",
+        "optional": true
+      },
+      {
+        "name": "Premium albums",
+        "description": "Luxury albums and keepsakes",
+        "optional": true
+      },
+      {
+        "name": "Fully air-conditioned studio",
+        "description": null,
+        "optional": false
+      },
+      {
+        "name": "Sanitised studio & props",
+        "description": "Clean, safe and hygienic space",
+        "optional": false
+      },
+      {
+        "name": "Easy parking facility",
+        "description": null,
+        "optional": false
+      }
+    ],
+    "terms": [
+      {
+        "title": "Booking & payment",
+        "points": [
+          "A ₹3,000 booking amount is required to confirm your session.",
+          "The booking amount is non-refundable in case of cancellation or no-show.",
+          "The remaining balance must be paid on the day of the shoot."
+        ]
+      },
+      {
+        "title": "Shoot guidelines",
+        "points": [
+          "The ideal age for the one year shoot is 11–13 months.",
+          "Please arrive on time and allow extra time for feeding, soothing and breaks.",
+          "Please feed your baby well before the session.",
+          "A helper/parent must be present at all times to assist the baby.",
+          "Keep the baby awake for 30–45 minutes before the shoot."
+        ]
+      },
+      {
+        "title": "What to bring",
+        "points": [
+          "Baby essentials: diapers, wipes, feeding bottles, extra milk/formula.",
+          "Pacifier (if your baby uses one).",
+          "Change of clothes for parents and siblings.",
+          "Outfits and eatables for the shoot are to be provided by the client."
+        ]
+      },
+      {
+        "title": "Delivery",
+        "points": [
+          "Final edited photographs will be delivered within 15 working days.",
+          "Raw/unedited images will not be shared.",
+          "Additional charges apply for extra images or rush delivery."
+        ]
+      },
+      {
+        "title": "Travel charges",
+        "points": [
+          "Shoots outside Ludhiana will incur additional travel and accommodation charges.",
+          "Home shoot: ₹3,000 extra (within city limits)."
+        ]
+      },
+      {
+        "title": "Rescheduling",
+        "points": [
+          "One complimentary reschedule is allowed with at least 48 hours notice.",
+          "Rescheduling due to medical emergencies will be considered on a case-by-case basis."
+        ]
+      },
+      {
+        "title": "Additional information",
+        "points": [
+          "Any special themes, custom props, flowers or requested items will be chargeable.",
+          "Images may be used for our portfolio and social media unless the client requests privacy before the shoot.",
+          "Tango Productions reserves the right to make creative decisions regarding poses, lighting, editing style, and final image selection."
+        ]
+      }
+    ],
+    "addons": [
+      {
+        "name": "Home one year shoot (within city)",
+        "description": "Shoot at your home within Ludhiana city limits",
+        "price": 3000,
+        "kind": "travel"
+      }
+    ],
+    "packages": [
+      {
+        "name": "The Story of One",
+        "occasion": "One Year",
+        "price": 6999,
+        "duration": "1 hour",
+        "deliverables": [
+          {
+            "count": 8,
+            "label": "8–10 edited HD photos"
+          }
+        ],
+        "inclusions": ["1-hour shoot", "1 setup, indoor or outdoor (optional)", "1 outfit change", "Props included"],
+        "bonuses": [],
+        "sort_order": 30,
+        "category": "birthday"
+      },
+      {
+        "name": "Tiny Treasures",
+        "occasion": "One Year",
+        "badge": "Best seller",
+        "price": 15999,
+        "duration": "2 hours",
+        "deliverables": [
+          {
+            "count": 30,
+            "label": "edited HD photos"
+          }
+        ],
+        "inclusions": [
+          "2-hour shoot",
+          "Cake smash",
+          "3 setups, indoor or outdoor (optional)",
+          "3 outfit changes (dresses not included)",
+          "Props included"
+        ],
+        "bonuses": ["One cinematic reel"],
+        "sort_order": 31,
+        "category": "birthday"
+      },
+      {
+        "name": "The Magical Journeys",
+        "occasion": "One Year",
+        "price": 39999,
+        "duration": "3–4 hours",
+        "deliverables": [
+          {
+            "count": 40,
+            "label": "40–60 edited HD photos"
+          },
+          {
+            "count": 1,
+            "label": "cinematic video"
+          }
+        ],
+        "inclusions": ["3–4 hour shoot", "Cake smash", "6–7 setups for one year", "Props included", "Family photo-shoot included"],
+        "bonuses": ["One cinematic reel", "One framed poster 16\"x24\""],
+        "sort_order": 32,
+        "category": "birthday"
+      }
+    ]
+  }
+]

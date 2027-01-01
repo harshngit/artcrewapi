@@ -108,9 +108,11 @@ const price = async (partner, schedule, input) => {
       if (!pkg || !pkg.active) throw invalid('package_id', 'That package is not available');
       kind = 'package';
       const partIds = [...new Set(input.part_ids || [])];
-      if (partIds.length && !pkg.parts.length) throw invalid('part_ids', 'This package has no events to choose from');
-      const chosen = partIds.length ? pkg.parts.filter((p) => partIds.includes(p.id)) : pkg.parts;
-      if (chosen.length !== (partIds.length || pkg.parts.length)) throw invalid('part_ids', 'Some events are not part of this package');
+      // A combo (parts without their own price) is booked whole, at the package price.
+      const pickable = pkg.parts.filter((p) => p.price !== null);
+      if (partIds.length && !pickable.length) throw invalid('part_ids', 'This package has no events to choose from');
+      const chosen = partIds.length ? pickable.filter((p) => partIds.includes(p.id)) : pickable;
+      if (chosen.length !== (partIds.length || pickable.length)) throw invalid('part_ids', 'Some events are not part of this package');
       if (chosen.length) {
         items.push({ kind: 'package', ref_id: pkg.id, name: pkg.name, unit_price: 0, quantity: 1, amount: 0 });
         for (const p of chosen)
@@ -136,8 +138,11 @@ const price = async (partner, schedule, input) => {
   const addonIds = [...new Set(input.addon_ids || [])];
   let addonsTotal = 0;
   if (addonIds.length) {
+    // An add-on for one main package / sub package only goes with that package.
+    const fits = (a) => (!a.group_id && !a.package_id) || (pkg && (a.package_id === pkg.id || (a.group_id && a.group_id === pkg.group_id)));
     const addons = (await CatalogueModel.listAddons([partner.id], { activeOnly: true })).filter((a) => addonIds.includes(a.id));
     if (addons.length !== addonIds.length) throw invalid('addon_ids', 'Some add-ons are not available');
+    if (!addons.every(fits)) throw invalid('addon_ids', 'Some add-ons are not available with this package');
     for (const a of addons) {
       items.push({ kind: 'addon', ref_id: a.id, name: a.name, unit_price: a.price, quantity: 1, amount: a.price });
       addonsTotal += a.price;
